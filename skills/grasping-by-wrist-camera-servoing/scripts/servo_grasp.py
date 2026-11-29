@@ -243,6 +243,22 @@ def _mask_points(cam: dict[str, Any], mask: np.ndarray, near: float, far: float)
     return (t_cam @ pc)[:3].T
 
 
+def _footprint(points: np.ndarray, band: float = 0.002) -> np.ndarray | None:
+    """The plan-view size (long, short) [m] of the top face of ``points`` (world, N x 3): the points within ``band``
+    of the highest tenth, measured along their principal axes; None with too few points to tell."""
+    if points is None or len(points) < 20:
+        return None
+    z = points[:, 2]
+    top = points[z >= np.percentile(z, 90) - band][:, :2]
+    if len(top) < 20:
+        return None
+    c = top - top.mean(0)
+    _, _, vt = np.linalg.svd(c, full_matrices=False)
+    span = c @ vt.T
+    ext = np.percentile(span, 98, axis=0) - np.percentile(span, 2, axis=0)
+    return np.sort(ext)[::-1]
+
+
 def _top_face(points: np.ndarray, band: float, axes: np.ndarray | None = None) -> np.ndarray:
     """The top face's centre: the midpoint of the extent (2nd to 98th percentile) of the
     points within ``band`` of the 95th-percentile height, along the hand's two lateral
@@ -307,6 +323,8 @@ def run(
     arm_id: int = 0,
     tolerance: float | None = None,
     max_steps: int | None = None,
+    drift_margin: float = DRIFT_MARGIN,
+    size_tolerance: float | None = None,
 ) -> Output:
     aim = aim_module()
     if target_obb is not None:
@@ -315,7 +333,7 @@ def run(
         half = np.array([float(ext[k]) for k in "xyz"])
         r_obb = aim._rot(target_obb.get("orientation") or {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0})
         height = 2.0 * float(np.abs(r_obb[2]) @ half)
-        allowed = float(np.hypot(half[0], half[1])) + DRIFT_MARGIN
+        allowed = float(np.hypot(half[0], half[1])) + float(drift_margin)
     elif target_point is not None:
         coarse = np.array([float(target_point[k]) for k in "xyz"])
         height = 0.0
@@ -673,6 +691,18 @@ def run(
             mk = _as_mask(m, (h, w))
             if mk is not None and float(s) >= float(min_score) and int(mk.sum()) >= min_px:
                 cands.append(ndimage.binary_dilation(mk))
+        if cands and size_tolerance is not None and target_obb is not None:
+            # a mask whose top face is not the target's size is another object of the same name
+            want = np.sort(2.0 * half[:2])[::-1]
+            kept = []
+            for c in cands:
+                fp = _footprint(_mask_points(cam, c, aim.MIN_DEPTH, aim.MAX_DEPTH))
+                if fp is None or float(np.max(np.abs(fp - want))) <= float(size_tolerance):
+                    kept.append(c)
+            if not kept and not why_lost:
+                why_lost = (f"no {text!r} mask of the target's size ({want[0] * 1e3:.0f} x {want[1] * 1e3:.0f} mm, "
+                            f"within {float(size_tolerance) * 1e3:.0f} mm)")
+            cands = kept
         if cands:
             iu, iv = int(round(ua)), int(round(va))
             under = [c for c in cands if 0 <= iv < h and 0 <= iu < w and c[iv, iu]]
