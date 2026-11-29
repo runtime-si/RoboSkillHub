@@ -589,3 +589,28 @@ def test_without_a_stated_floor_the_yam_floor_still_holds(script):
     )
     closed_z = rig.tool[2, 3] - out.get("lifted", 0.0)
     assert closed_z >= 0.014 - 0.0021
+
+
+def test_a_lone_neighbour_inside_the_default_first_sight_bound_is_taken_and_a_stated_margin_refuses_it(script):
+    """The target hidden, a same-named object 40 mm away: the default bound (half-diagonal + 30 mm) lets the first look
+    lock onto it (a Lambda2 twin took a 2x2 plate for the 1x4 beside it); a small drift_margin, for a coarse estimate
+    measured close up, refuses it."""
+    near = CUBE + np.array([0.0, 0.040, 0.0])
+    out = script.run(Rig(cubes=[near]).ctx(), object_name="red cube", target_obb=coarse_obb())
+    assert out["route"] == "grasped", out["detail"]
+    gp = np.array([out["grasp_point"][k] for k in "xyz"])
+    assert np.linalg.norm(gp[:2] - near[:2]) < 0.002
+    out = script.run(Rig(cubes=[near]).ctx(), object_name="red cube", target_obb=coarse_obb(), drift_margin=0.006)
+    assert out["route"] == "lost_target"
+    assert "coarse estimate" in out["detail"]
+
+
+def test_a_mask_of_another_size_is_refused_with_a_size_tolerance(script):
+    """A 25 mm cube where the target's box says 40 x 10 mm: with size_tolerance it is not the target."""
+    obb = coarse_obb()
+    obb["extent"] = {"x": 0.020, "y": 0.005, "z": SIDE / 2}
+    out = script.run(Rig().ctx(), object_name="red cube", target_obb=obb, size_tolerance=0.006)
+    assert out["route"] == "lost_target"
+    assert "target's size" in out["detail"]
+    out = script.run(Rig().ctx(), object_name="red cube", target_obb=coarse_obb(), size_tolerance=0.006)
+    assert out["route"] == "grasped", out["detail"]

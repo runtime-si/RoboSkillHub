@@ -175,6 +175,11 @@ to the coarse estimate (the open-loop baseline, the source's
   `pregrasp_height` (0.06 m), `pregrasp_range` (0.20 m), `align_tolerance` (0.0015 m), `lateral_step`
   (0.010 m), `descent_step` (0.015 m), `max_iterations` (30), `lift_height`
   (0.05 m), `min_score` (0.3), `check_reach` (true).
+- `drift_margin` (0.03 m): how far past the target box's half-diagonal the first sight may lie from the coarse
+  estimate. The default suits an overhead estimate; a coarse box measured close up (a few millimetres) wants a few
+  millimetres, so a same-named neighbour is not locked onto at first sight.
+- `size_tolerance` (off): with a `target_obb`, a mask whose top face (long, short) differs from the box's by more
+  than this is another object of the same name, not the target.
 - `arm_id`, `tolerance`, `max_steps`: passed on only when set (`arm_id`
   when nonzero; `tolerance` / `max_steps` to `robot.go_to_pose` only).
 
