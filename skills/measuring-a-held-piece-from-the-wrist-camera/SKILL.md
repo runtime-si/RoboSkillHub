@@ -33,7 +33,10 @@ gap:
     grip_width_m: float
   # Optional inputs (wired from a script node where gap has no type for them): prior
   # ({x, y, yaw_deg}, the piece frame expected in the world; required in practice), camera
-  # (CameraFrame), camera_name, image_yaw_deg, thickness, search_xy_m, search_yaw_deg, arm_id.
+  # (CameraFrame), camera_name, image_yaw_deg, thickness, search_xy_m, search_yaw_deg, arm_id, slab_m ([near, far]
+  # m under the tool centre where the top is searched; negative near for a part whose top is above a fingertip TCP),
+  # blade_half_width_m, blade_thickness_m, close_axis (another hand's blade tips and the tool axis its jaws close
+  # along, y by default).
   produces_outputs:
     n_piece_points: int
     score: float
