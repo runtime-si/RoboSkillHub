@@ -915,3 +915,7 @@ src/bimanual_manipulation/planning/assignment/solver.py and cost.py), MIT
 License, Copyright (c) 2026 Sukhvansh2004; the file's header lists the
 changes, and the license is
 skills/assigning-motion-segments-to-arms-with-handovers/LICENSE.bimanual-manipulation.
+skills/trying-arms-in-fallback-order/scripts/try_arms.py follows the two-arm
+pickup pattern of geodude (https://github.com/personalrobotics/geodude,
+src/geodude/robot.py Robot.pickup), MIT License, Copyright (c) 2025
+Siddhartha Srinivasa; no code is copied.
