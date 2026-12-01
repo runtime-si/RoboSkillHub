@@ -933,3 +933,8 @@ in tools/embodied-r1/tools.py; the file's header lists the changes.
 SAMURAI (https://github.com/yangchris11/samurai at 76ba19598489,
 scripts/demo.py), Apache-2.0: adapted in tools/samurai/tools.py; the file's
 header lists the changes. The bundle installs SAMURAI's sam2 fork unmodified.
+
+skills/inserting-a-cable-plug-by-perception-gated-descent/scripts/gated_insert.py is
+adapted from skr3178/aic (https://github.com/skr3178/aic, commit 0ac5c5d2b16f,
+aic_example_policies/aic_example_policies/ros/PerceptionInsertSFPDrive.py and
+PerceptionInsert.py), Apache-2.0; the file's header lists the changes.
