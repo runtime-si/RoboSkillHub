@@ -1,0 +1,20 @@
+{
+  "skill": "dropping-into-a-bin-from-above",
+  "inputs": {"rim_center": "Vec3", "opening_half_extents": "Vec3", "object_half_extents": "Vec3", "bottom_below_tool_m": "float"},
+  "outputs": {"mode": {"$ref": "drop.mode"}, "release_height_m": {"$ref": "drop.release_height_m"}},
+  "nodes": {
+    "drop": {
+      "type": "script",
+      "script": "scripts/drop_into_bin.py",
+      "inputs": {
+        "rim_center": {"$ref": "in.rim_center"},
+        "opening_half_extents": {"$ref": "in.opening_half_extents"},
+        "object_half_extents": {"$ref": "in.object_half_extents"},
+        "bottom_below_tool_m": {"$ref": "in.bottom_below_tool_m"}
+      }
+    }
+  },
+  "edges": [["START", "drop"], ["drop", "END"]],
+  "exit": {"router_field": "route", "success_values": ["landed", "missed", "released", "unreachable", "dropped_early"]},
+  "on_error": "unreachable"
+}
