@@ -40,6 +40,7 @@ gap:
   exit_conditions:
     approved: The VLM answered yes - on the overlay the target fits the intent (right object or part, right side, right height); `answer` is its one-line justification.
     rejected: The VLM answered no; `answer` says why (wrong object, approach, height ...). Nothing moved.
+    hand_geometry_unknown: Neither `jaw_width` / `tip_reach` nor robot.describe_gripper (`span_m`, stated `finger.reach_m`) gives the jaw span or fingertip reach to draw; `reason` names the missing field. Nothing was drawn or judged.
     no_view: No camera with RGB, intrinsics and pose has the tool centre inside its image (or in front of it), or vlm.query_yes_no raised; nothing was judged and `reason` says which.
   canonical_scripts:
     - preview_target: scripts/preview_target.py
@@ -114,8 +115,9 @@ another object)?" Yes routes `approved`, no `rejected`.
 
 - `target_pose` (Se3Pose), `intent` (string).
 - `observation` (fresh `robot.get_observation`), `cameras` (all, by name).
-- `jaw_width` (describe_gripper's `span_m`; 94 mm, the linear_4310's, when the
-  connector states none).
+- `jaw_width`, `tip_reach` [m] (describe_gripper's `span_m` and stated
+  `finger.reach_m`; 94 mm and 10.2 mm on a YAM linear_4310). With neither the
+  route is `hand_geometry_unknown`.
 - `approach`, `close_axis`: world vectors overriding the axes from the rotation.
 - `geometry_cues` (true): dashes and the two sentences; false draws as MAESTRO
   did, image only.

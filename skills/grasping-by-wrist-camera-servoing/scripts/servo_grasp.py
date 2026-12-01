@@ -99,16 +99,9 @@ GRASP_DEPTH = 0.012
 """How far below the target's top the tool centre goes when the height is unknown, and
 the most it goes otherwise (half the height when that is less) [m]."""
 
-TIP_REACH = 0.0102
-"""Fingertips past the tool centre [m] when robot.describe_gripper states none: the
-station's linear_4310 (as in grasping-flat-objects)."""
-
 TIP_CLEARANCE = 0.005
 """Fingertips stay this far above the target's top while the error exceeds
 align_tolerance [m]."""
-
-MIN_TABLE_CLEARANCE = 0.014
-"""Lowest tool centre over the support [m]: a real YAM station refuses lower."""
 
 PREGRASP_MARGIN = 0.006
 """Jaw opening beyond the target's width on each side for the pre-shape [m]: room for
@@ -304,6 +297,8 @@ def run(
     lift_height: float = LIFT_HEIGHT,
     min_score: float = SCORE_FLOOR,
     check_reach: bool = True,
+    tip_reach: float | None = None,
+    min_tool_height: float | None = None,
     arm_id: int = 0,
     tolerance: float | None = None,
     max_steps: int | None = None,
@@ -366,12 +361,34 @@ def run(
     at_closed = float(fit.get("at_closed_m") or 0.0)
     finger = (hand or {}).get("finger") or {}
     # a stated reach is used as stated, 0 included (a station whose tool centre IS the fingertips, e.g. the
-    # Lambda2); only a hand that states none falls back to the linear_4310's
-    stated = finger.get("stated", True) and finger.get("reach_m") is not None
-    tip_reach = float(finger["reach_m"]) if stated else TIP_REACH
-    # the lowest tool centre over the support: the station's own figure when it states one (the Lambda2's tool centre
-    # is its fingertips: 1 mm), else the YAM station's
-    floor = float((hand or {}).get("min_tool_height_m") or MIN_TABLE_CLEARANCE)
+    # Lambda2); a hand that states none must be given one
+    if tip_reach is None and finger.get("stated", True) and finger.get("reach_m") is not None:
+        tip_reach = float(finger["reach_m"])
+    if tip_reach is None:
+        return finish(
+            "hand_geometry_unknown",
+            "fingertip reach past the tool centre unknown: pass tip_reach or have "
+            "robot.describe_gripper state finger.reach_m",
+        )
+    tip_reach = float(tip_reach)
+    # the lowest tool centre over the support (a real YAM station refuses under 14 mm; the Lambda2's tool centre
+    # is its fingertips: 1 mm)
+    if min_tool_height is None:
+        min_tool_height = (hand or {}).get("min_tool_height_m")
+    if min_tool_height is None:
+        try:
+            min_tool_height = (ctx.tool("robot.describe_workspace", **arm) or {}).get(
+                "min_tool_height_m"
+            )
+        except Exception as exc:  # routed below when nothing states it
+            logger.info("grasping-by-wrist-camera-servoing: no workspace description (%s)", exc)
+    if min_tool_height is None:
+        return finish(
+            "hand_geometry_unknown",
+            "lowest tool centre over the support unknown: pass min_tool_height or have "
+            "robot.describe_gripper / robot.describe_workspace state min_tool_height_m",
+        )
+    floor = float(min_tool_height)
 
     def width(reply: Any = None) -> float:
         """The jaw gap [m] (robot.get_gripper's 1.0 = open), or -1.0 when unreadable."""

@@ -92,10 +92,6 @@ OPEN_WAS_CLOSED = 20
 the 15 samples before the last opening, descending in more than 40 % of them;
 or the hand opened after more than 20 consecutive closed samples."""
 
-GRIPPER_SPAN = 0.094
-"""Stroke [m] when robot.describe_gripper gives none: the linear_4310's 94 mm
-(a real YAM station's measurement)."""
-
 ROUTES = ("ok", "stall", "never_gripped", "fumble", "drop", "stuck_mid_air")
 
 
@@ -154,27 +150,43 @@ def sample_now(
     return out
 
 
-def _gripper(ctx: NodeContext, on_arm: dict[str, Any]) -> tuple[float, float, float, str]:
-    """(open width, closed stop, fingertip reach) [m] and where they came from."""
-    try:
-        g = ctx.tool("robot.describe_gripper", **on_arm) or {}
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[proprio] describe_gripper failed (%s); assuming a linear_4310", exc)
-        return GRIPPER_SPAN, 0.0, 0.0102, "default linear_4310"
-    span = float(g.get("span_m") or GRIPPER_SPAN)
+def _gripper(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None
+) -> tuple[float | None, float, float | None, str]:
+    """(open width, closed stop, fingertip reach) [m] and where they came from: ``hand``
+    first, then robot.describe_gripper; an unknown width or reach is None."""
+    g: dict[str, Any] = dict(hand or {})
+    source = "given"
+    if g.get("span_m") is None or (g.get("finger") or {}).get("reach_m") is None:
+        try:
+            described = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[proprio] describe_gripper failed (%s)", exc)
+            described = {}
+        g = {
+            **described,
+            **g,
+            "finger": {**(described.get("finger") or {}), **(g.get("finger") or {})},
+        }
+        source = str(g.get("gripper") or "described")
+    span = float(g["span_m"]) if g.get("span_m") else None
     fit = g.get("width_fit") or {}
     stop = float(fit.get("at_closed_m") or g.get("min_grasp_width_m") or 0.0)
-    reach = float((g.get("finger") or {}).get("reach_m") or 0.0)
-    return span, stop, reach, str(g.get("gripper") or "described")
+    finger = g.get("finger") or {}
+    stated = finger.get("stated", True) and finger.get("reach_m") is not None
+    reach = float(finger["reach_m"]) if stated else None
+    return span, stop, reach, source
 
 
-def _surface(ctx: NodeContext, surface_z: float | None, on_arm: dict[str, Any]) -> float:
+def _surface(ctx: NodeContext, surface_z: float | None, on_arm: dict[str, Any]) -> float | None:
     if surface_z is not None:
         return float(surface_z)
-    ws = ctx.tool("robot.describe_workspace", **on_arm) or {}
-    if ws.get("surface_z") is None:
-        raise ValueError("no surface_z given and robot.describe_workspace has none")
-    return float(ws["surface_z"])
+    try:
+        ws = ctx.tool("robot.describe_workspace", **on_arm) or {}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[proprio] describe_workspace failed (%s)", exc)
+        return None
+    return None if ws.get("surface_z") is None else float(ws["surface_z"])
 
 
 def features(
@@ -401,6 +413,7 @@ def run(
     drop_dz: float = DROP_DZ,
     place_dz: float = PLACE_DZ,
     lag_tolerance: float = LAG_TOLERANCE,
+    hand: dict[str, Any] | None = None,
     arm_id: int = 0,
 ) -> Output:
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
@@ -414,8 +427,30 @@ def run(
     if len(samples) < 2:
         raise ValueError("need at least two proprioception samples (history and/or n_samples)")
 
-    span, stop, reach, source = _gripper(ctx, on_arm)
-    table_level = _surface(ctx, surface_z, on_arm) + reach
+    span, stop, reach, source = _gripper(ctx, on_arm, hand)
+    surface = _surface(ctx, surface_z, on_arm)
+    missing = [
+        name
+        for name, value in (
+            ("span_m (hand or robot.describe_gripper)", span),
+            ("finger.reach_m (hand or robot.describe_gripper)", reach),
+            ("surface_z (input or robot.describe_workspace)", surface),
+        )
+        if value is None
+    ]
+    if missing or span is None or reach is None or surface is None:
+        reason = "hand/station geometry unknown: " + ", ".join(missing)
+        logger.warning("[proprio] %s", reason)
+        return {
+            "route": "hand_geometry_unknown",
+            "state": "unknown",
+            "reason": reason,
+            "confidence": 0.0,
+            "features": {},
+            "history": samples[-max(2, int(window)) :],
+            "samples": 0,
+        }
+    table_level = surface + reach
     tail = samples[-max(2, int(window)) :]
     f = features(tail, span, stop)
     route, state, confidence, reason = classify(

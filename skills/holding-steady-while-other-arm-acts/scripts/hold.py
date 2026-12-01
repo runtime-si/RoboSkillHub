@@ -30,10 +30,6 @@ GRASP_HEIGHT = 0.0
 """Tool centre above the object's centre when gripping [m]: the jaws close at
 mid-height (RoboTwin grasp_dis 0)."""
 
-FINGER_REACH = 0.010
-"""How far the closed fingertips reach below the tool centre [m] (linear_4310:
-10.2 mm; PORTING lesson 6)."""
-
 FLOOR_CLEARANCE = 0.003
 """Fingertips kept this far above the object's bottom face when gripping [m]."""
 
@@ -119,6 +115,21 @@ def _narrow_heading(rot: np.ndarray, half: np.ndarray) -> float:
     return math.degrees(math.atan2(axis[1], axis[0]))
 
 
+def _stated_reach(ctx: NodeContext, arm_id: int) -> float | None:
+    """robot.describe_gripper's stated fingertip reach past the tool centre [m], or None."""
+    try:
+        hand = (
+            ctx.tool("robot.describe_gripper", **({"arm_id": int(arm_id)} if arm_id else {})) or {}
+        )
+    except Exception as exc:  # routed as hand_geometry_unknown by the caller
+        logger.info("holding-steady-while-other-arm-acts: no gripper description (%s)", exc)
+        return None
+    finger = hand.get("finger") or {}
+    if not finger.get("stated", True) or finger.get("reach_m") is None:
+        return None
+    return float(finger["reach_m"])
+
+
 def run(
     ctx: NodeContext,
     object_obb: dict[str, Any],
@@ -132,6 +143,7 @@ def run(
     reach_tolerance: float = REACH_TOLERANCE,
     empty_fraction: float = EMPTY_FRACTION,
     grip_settle_steps: int = GRIP_SETTLE_STEPS,
+    finger_reach: float | None = None,
 ) -> Output:
     if mode not in ("grip", "press"):
         raise ValueError(f"mode must be 'grip' or 'press', not {mode!r}")
@@ -183,6 +195,16 @@ def run(
             "unreachable", f"the connector does not report a separate arm {int(other_arm)}"
         )
 
+    if finger_reach is None:
+        finger_reach = _stated_reach(ctx, holder_arm)
+    if finger_reach is None:
+        return finish(
+            "hand_geometry_unknown",
+            "fingertip reach below the tool centre unknown: pass finger_reach or have "
+            "robot.describe_gripper state finger.reach_m",
+        )
+    reach = float(finger_reach)
+
     centre, rot, half = _box(object_obb)
     up = np.array([0.0, 0.0, 1.0])
     reach_up = float(np.abs(rot.T @ up) @ half)
@@ -191,13 +213,13 @@ def run(
         float(close_heading_deg) if close_heading_deg is not None else _narrow_heading(rot, half)
     )
     if mode == "grip":
-        z = max(centre[2] + float(grasp_height), bottom + FINGER_REACH + FLOOR_CLEARANCE)
+        z = max(centre[2] + float(grasp_height), bottom + reach + FLOOR_CLEARANCE)
     else:
-        z = top + FINGER_REACH - float(press_depth)
+        z = top + reach - float(press_depth)
     target = np.array([centre[0], centre[1], z])
     pre = target + up * float(pre_grasp)
     if mode == "press":
-        pre[2] = max(pre[2], top + FINGER_REACH + float(pre_grasp))
+        pre[2] = max(pre[2], top + reach + float(pre_grasp))
 
     try:
         frame = ctx.tool("robot.grasp_frame", close_heading_deg=heading, **on)

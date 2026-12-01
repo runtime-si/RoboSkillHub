@@ -2280,13 +2280,14 @@ Grasps a small part by closed-loop eye-in-hand servoing - from a pregrasp stando
 
 - **In**: `object_name` str
 - **Out**: `grasp_point` Vec3, `coarse_point` Vec3, `mode` str, `correction` float, `final_error` float, `grip_width` float, `held_width` float
-- **Calls**: [`sam3`](#sam3); connector `robot.close_gripper`, `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.open_gripper`, `robot.set_grip`, `robot.solve_ik`
+- **Calls**: [`sam3`](#sam3); connector `robot.close_gripper`, `robot.describe_gripper`, `robot.describe_workspace`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.open_gripper`, `robot.set_grip`, `robot.solve_ik`
 - **Scripts**: [`servo_grasp`](skills/grasping-by-wrist-camera-servoing/scripts/servo_grasp.py)
 - **Exits**:
   - `grasped`: The jaws closed on something (the gap stayed over fully closed + 3 mm) and still held it after a lift of lift_height; `mode` says whether the servo closed (`servo`), the open-loop fallback did (`open_loop_fallback`, `fallback_reason` says why) or the skill ran open-loop (`open_loop`, servo=false). The hand stays lifted with the part.
   - `unverified`: Closed and lifted, but the gripper reports no jaw gap (no position feedback), so nothing tells a held part from an empty hand; check by another sense before relying on it.
   - `missed`: The jaws closed on nothing, or the part slipped out in the lift; the jaws are opened and the hand lifted clear.
   - `lost_target`: There is no wrist camera, the segmenter never found the part near the coarse estimate in MAX_LOST frames from the pregrasp view, or (fallback=false) it lost the part mid-servo; the hand stays where it was, jaws open.
+  - `hand_geometry_unknown`: The fingertip reach (`tip_reach`, else robot.describe_gripper's stated `finger.reach_m`) or the lowest tool centre over the support (`min_tool_height`, else `min_tool_height_m` from robot.describe_gripper or robot.describe_workspace) is not given; `detail` names the missing field. Nothing moved.
   - `unreachable`: No top-down grasp rotation, no pregrasp view passed the IK preview and the clearance floor or arrived within 15 mm, or a move of the open-loop grasp was refused; `detail` lists each attempt.
 
 ### grasping-container-rims
@@ -2302,6 +2303,7 @@ Grasps a thin-walled open container (box, bin, tray, cup, bowl) by its rim - pic
 - **Exits**:
   - `grasped`: The jaws closed across a wall with the gap above empty_margin (and above half the wall thickness when it is given) and at most wall_thickness + full_margin (max_wall when the thickness is unknown), and still did after the lift; the hand holds the rim. `lifted` says how far the hand rose (short when the container is heavy or fixed; `detail` says so).
   - `missed`: At least one wall was tried down to the grasp height but every close read empty or too wide, the wall slipped out during the lift, or the descent stopped on the rim; the hand is open.
+  - `hand_geometry_unknown`: Neither `tip_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach past the tool centre; `detail` names the missing field. Nothing moved.
   - `unreachable`: No wall could be tried - the container is too shallow or too narrow for the open hand, every grasp pose failed the IK preview, the hover was refused, or the jaws could not be turned across the wall; nothing was closed.
 
 ### grasping-direct-ik
@@ -2331,6 +2333,7 @@ Grasps an object lying flat on a surface that is too thin for a normal top-down 
 - **Exits**:
   - `grasped`: The jaws closed across the slab, the gap within narrow_margin under and full_margin over its width across the jaws (and above empty_margin), and still did after the lift; the hand holds it. `lifted` says how far the hand rose (short when the object is heavy or caught; `detail` says so).
   - `missed`: At least one axis was tried down to the grasp height but every close read empty, too wide or too narrow (not across the slab), the slab slipped out during the lift, a tilted grasp's closing steps were refused, or the descent stopped on the slab's top; the hand is open.
+  - `hand_geometry_unknown`: Neither `tip_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach past the tool centre; `detail` names the missing field. Nothing moved.
   - `unreachable`: No axis could be tried - the slab is too thin for the fingertips at this tilt (they cannot come below its top), wider than the open hand both ways, every grasp pose failed the IK preview, the hover was refused, or the jaws could not be turned; nothing was closed.
 
 ### grasping-linear-feature
@@ -2416,13 +2419,14 @@ One arm holds an object still - a top-down grasp, or its closed hand pressed dow
 
 - **In**: `object_obb` OrientedBoundingBox, `actor_target` Vec3
 - **Out**: `holder_grip` float, `stopped_short` float, `holder_shift` float, `grip_change` float
-- **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.open_gripper`, `robot.solve_ik`
+- **Calls**: connector `robot.close_gripper`, `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.open_gripper`, `robot.solve_ik`
 - **Scripts**: [`hold`](skills/holding-steady-while-other-arm-acts/scripts/hold.py), [`act`](skills/holding-steady-while-other-arm-acts/scripts/act.py), [`release`](skills/holding-steady-while-other-arm-acts/scripts/release.py)
 - **Exits**:
   - `holding`: (hold only) The holder grips the object (jaws above the stop) or presses on it (stopped short of the press target by at least half the press depth); `hold` records its read-back pose and jaw opening. The entry point for the step between hold and release.
   - `acted`: (act only) The other arm reached its start, every via point and the target (move), or stopped on contact on the last leg (press, `contact` true) or reached it; then it backed out to its start unless `detail` says it could not. The step's exit; release follows.
   - `held_and_released`: The holder held (jaws above the stop, or a press that stopped on the object), the other arm's step ended `acted`, and at release the holder's tool centre was within pose_tolerance and angle_tolerance_deg of the hold pose and (grip) its jaw opening within grip_tolerance of the one at the hold; it then opened and backed out to its stand-off.
   - `hold_lost`: The holder's jaws closed to the stop at the hold (missed), its press went down to the target (nothing under it), or at release its pose or jaw opening had changed past the tolerances (or a re-perceived object box had moved); the holder has let go and backed out.
+  - `hand_geometry_unknown`: Neither `finger_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach below the tool centre; `detail` names the missing field. Nothing moved.
   - `unreachable`: The holder could not reach above the object or down onto it, the connector does not report a separate second arm, the other arm could not reach its start or a waypoint (move mode, or the press target failed the IK preview), or the holder could not back out after letting go; `detail` says which. After a failed step the hold is still checked and released.
 
 ### inserting-a-held-peg-top-down
@@ -2600,12 +2604,13 @@ Picks two objects with two arms, one each, and places both - each object goes to
 
 - **In**: `object_a_obb` OrientedBoundingBox, `object_b_obb` OrientedBoundingBox, `place_a` Vec3, `place_b` Vec3
 - **Out**: `arm_a` int, `arm_b` int, `outcome_a` string, `outcome_b` string, `failed_arms` string, `min_hand_gap_m` float, `staggered` bool, `release_pose_a` Se3Pose, `release_pose_b` Se3Pose
-- **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.move_to_joints`, `robot.open_gripper`, `robot.solve_ik`
+- **Calls**: connector `robot.close_gripper`, `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.move_to_joints`, `robot.open_gripper`, `robot.solve_ik`
 - **Scripts**: [`pick_place_two`](skills/picking-and-placing-two-objects/scripts/pick_place_two.py)
 - **Exits**:
   - `both_placed`: Both arms held their object by the jaw opening after the lift and after the lowering, opened at the release height over their place points; failed_arms is empty. What the hands did, not where the objects ended - re-perceive (verifying-placement) before relying on it.
   - `one_placed`: One arm placed its object, the other did not; failed_arms names it and outcome_a / outcome_b say why (grasp_missed, dropped, move_refused, clearance).
   - `none_placed`: Neither arm placed its object; failed_arms names both, outcome_a / outcome_b say why.
+  - `hand_geometry_unknown`: Neither `finger_reach` nor robot.describe_gripper's stated `finger.reach_m` gives an arm's fingertip reach below the tool centre; `detail` names the arm and the missing field, failed_arms the arm, and nothing moved.
   - `unreachable`: No assignment of the two objects to the two arms has an IK preview reaching every pose of both plans, the arm ids are equal, or the connector reports no separate second arm; failed_arms names the arm(s) without a plan and nothing moved.
 
 ### picking-flat-pieces-by-suction-cup
@@ -3272,11 +3277,12 @@ Predicts, before a move is sent, the minimum clearance between the two arms alon
 
 - **In**: -
 - **Out**: `min_clearance_m` float, `closest_link_a` string, `closest_link_b` string, `closest_point_a` Vec3, `closest_point_b` Vec3, `at_fraction` float, `start_clearance_m` float, `end_clearance_m` float, `samples` int, `model_error_m` float
-- **Calls**: connector `robot.describe_arm`, `robot.forward_kinematics`, `robot.get_observation`, `robot.solve_ik`
+- **Calls**: connector `robot.describe_arm`, `robot.describe_gripper`, `robot.forward_kinematics`, `robot.get_observation`, `robot.solve_ik`
 - **Scripts**: [`check_clearance`](skills/checking-dual-arm-clearance/scripts/check_clearance.py)
 - **Exits**:
   - `clear`: The capsule model's smallest cross-arm clearance over every sample of the planned motion is at least too_close_m (default 5 mm); min_clearance_m, closest_link_a / closest_link_b and at_fraction say where it is tightest.
   - `too_close`: Somewhere along the planned motion (or now, with no plan given) the capsules come within too_close_m or overlap (negative min_clearance_m); at_fraction and closest_link_a / closest_link_b say where and which links.
+  - `hand_geometry_unknown`: Neither `finger_travel` nor robot.describe_gripper (`span_m`, else `max_grasp_width_m`, less the closed width, halved) gives an arm's single-finger travel; `detail` names the arm and the missing field.
   - `unknown`: The check could not be made - a second arm is not reported or reads as the first, an arm has no joint reading or not 6 joints, the connector's forward kinematics disagrees with the YAM model by more than 5 mm, a pose waypoint has no IK solution within the servo's tolerance or the IK changed branch along a straight leg, or the inputs conflict; `detail` says which.
 
 ### checking-pick-by-scene-diff
@@ -3328,7 +3334,8 @@ Classifies the last moments of a manipulation step from proprioception alone - t
   - `fumble`: Repeated open / close - at least 6 grip transitions with the tool centre low, or at least 4 anywhere (gated by chunks_elapsed).
   - `drop`: The hand opened while the tool centre was more than 60 mm over table level, or a held object's jaw closed to its stop with the hand still shut above carrying height (a slip).
   - `stuck_mid_air`: The hand is closed on something above carrying height but the arm is frozen short of its commanded target.
-  - `unknown`: The arm could not be read, there were fewer than two samples, or no surface height was given or described; nothing was classified.
+  - `unknown`: The arm could not be read or there were fewer than two samples; nothing was classified.
+  - `hand_geometry_unknown`: The jaw span (`span_m`) or fingertip reach (`finger.reach_m`) is in neither the `hand` input nor robot.describe_gripper, or the surface height in neither `surface_z` nor robot.describe_workspace; `reason` names the missing field and nothing was classified.
 
 ### detecting-disturbed-pieces-by-snapshot-diff
 
@@ -3392,6 +3399,7 @@ Checks a target gripper pose before the arm moves - projects the pose into every
 - **Exits**:
   - `approved`: The VLM answered yes - on the overlay the target fits the intent (right object or part, right side, right height); `answer` is its one-line justification.
   - `rejected`: The VLM answered no; `answer` says why (wrong object, approach, height ...). Nothing moved.
+  - `hand_geometry_unknown`: Neither `jaw_width` / `tip_reach` nor robot.describe_gripper (`span_m`, stated `finger.reach_m`) gives the jaw span or fingertip reach to draw; `reason` names the missing field. Nothing was drawn or judged.
   - `no_view`: No camera with RGB, intrinsics and pose has the tool centre inside its image (or in front of it), or vlm.query_yes_no raised; nothing was judged and `reason` says which.
 
 ### profiling-a-skill-run-by-phase

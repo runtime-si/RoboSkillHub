@@ -460,3 +460,12 @@ def test_a_thin_wall_falls_back_to_the_empty_margin(script):
         arm.ctx(), container_obb=BOX, wall_thickness=0.001, side="-x", try_other_sides=False
     )
     assert out["route"] == "grasped", out["detail"]
+
+
+def test_unknown_tip_reach_is_hand_geometry_unknown(script):
+    arm = Arm()
+    ctx = arm.ctx(robot__describe_gripper={"span_m": SPAN, "finger": {"stated": False}})
+    out = script.run(ctx, container_obb=BOX, wall_thickness=WALL)
+    assert out["route"] == "hand_geometry_unknown"
+    assert "reach_m" in out["detail"]
+    assert not arm.moves

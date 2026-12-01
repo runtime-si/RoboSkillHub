@@ -355,15 +355,19 @@ def test_given_axes_override_the_rotation(script):
     assert ctx.call_count("robot.grasp_frame") == 0
 
 
-def test_jaw_width_and_describe_gripper_fallback(script):
+def test_jaw_width_overrides_and_a_missing_hand_is_hand_geometry_unknown(script):
     out = script.run(_ctx(), target_pose=TOP_DOWN, intent="g", jaw_width=0.06)
     assert "60 mm apart" in out["prompt"]
 
     def missing(**_):
         raise ToolError("robot.describe_gripper", "not served")
 
-    out = script.run(_ctx(**{"robot.describe_gripper": missing}), target_pose=TOP_DOWN, intent="g")
-    assert f"{script.DEFAULT_SPAN_M * 1000:.0f} mm apart" in out["prompt"]
+    ctx = _ctx(**{"robot.describe_gripper": missing})
+    out = script.run(ctx, target_pose=TOP_DOWN, intent="g")
+    assert out["route"] == "hand_geometry_unknown" and not out["approved"]
+    assert "span_m" in out["reason"] and "reach_m" in out["reason"]
+    out = script.run(ctx, target_pose=TOP_DOWN, intent="g", jaw_width=0.05, tip_reach=0.0)
+    assert "50 mm apart" in out["prompt"]
 
 
 @pytest.mark.parametrize(("arm_id", "expected"), [(None, {}), (0, {}), (1, {"arm_id": 1})])

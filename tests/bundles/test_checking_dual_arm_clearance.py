@@ -68,6 +68,7 @@ class Station:
         self.tcp = script._frame((0.0, 0.0, -0.1347), (0.0, 1.0, 0.0, 0.0))
         self.n_arms, self.fk, self.describe, self.fk_scale = arms, fk, describe, fk_scale
         self.ik = ik
+        self.hand: dict | None = {"span_m": 0.095, "width_fit": {"at_closed_m": 0.0}}
         self.calls: list[tuple] = []
 
     def tool_pose(self, arm_id, q=None):
@@ -103,6 +104,11 @@ class Station:
                 raise ToolError("robot.describe_arm", "not served")
             return dict(TCP, arm_id=arm_id)
 
+        def describe_gripper(arm_id=0):
+            if self.hand is None:
+                raise ToolError("robot.describe_gripper", "not served")
+            return dict(self.hand)
+
         def solve_ik(pose, arm_id=0, **kw):
             self.calls.append(("ik", arm_id))
             if self.ik is not None:
@@ -117,6 +123,7 @@ class Station:
                 "robot.get_observation": observation,
                 "robot.forward_kinematics": forward_kinematics,
                 "robot.describe_arm": describe_arm,
+                "robot.describe_gripper": describe_gripper,
                 "robot.solve_ik": solve_ik,
             }
         )
@@ -414,3 +421,13 @@ def test_observation_failure_is_unknown(script):
     )
     out = script.run(ctx)
     assert out["route"] == "unknown" and "no observation" in out["detail"]
+
+
+def test_unknown_finger_travel_is_hand_geometry_unknown(script):
+    st = Station(script, FAR)
+    st.hand = None
+    out = script.run(st.ctx())
+    assert out["route"] == "hand_geometry_unknown"
+    assert "span_m" in out["detail"]
+    st.hand = {"span_m": 0.095}
+    assert script.run(st.ctx(), finger_travel=0.0475)["route"] in ("clear", "too_close")

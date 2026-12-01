@@ -224,6 +224,7 @@ class Rig:
                 "span_m": SPAN,
                 "width_fit": {"at_open_m": SPAN, "at_closed_m": CLOSED},
                 "finger": {"stated": True, "reach_m": 0.0102, "clearance_m": 0.002},
+                "min_tool_height_m": 0.014,
             },
             "robot.get_gripper": self.get_gripper,
             "robot.set_grip": self.set_grip,
@@ -579,7 +580,7 @@ def test_a_stated_tool_floor_lets_a_thin_part_be_grasped_below_its_top(script):
     assert closed_z >= 0.001 - 1e-9  # never under the stated floor
 
 
-def test_without_a_stated_floor_the_yam_floor_still_holds(script):
+def test_without_a_stated_floor_the_hand_geometry_is_unknown(script):
     rig, cube, side, extra = _thin_part_rig(min_tool_height=None, reach=0.0102)
     out = script.run(
         rig.ctx(extra=extra),
@@ -587,5 +588,18 @@ def test_without_a_stated_floor_the_yam_floor_still_holds(script):
         target_obb=coarse_obb(0.003, 0.0, side=side, centre=cube),
         object_height=side,
     )
-    closed_z = rig.tool[2, 3] - out.get("lifted", 0.0)
-    assert closed_z >= 0.014 - 0.0021
+    assert out["route"] == "hand_geometry_unknown"
+    assert "min_tool_height_m" in out["detail"]
+
+
+def test_without_a_stated_reach_the_hand_geometry_is_unknown(script):
+    rig, cube, side, extra = _thin_part_rig(min_tool_height=0.014)
+    extra["robot.describe_gripper"]["finger"] = {"stated": False}
+    out = script.run(
+        rig.ctx(extra=extra),
+        object_name="red cube",
+        target_obb=coarse_obb(0.003, 0.0, side=side, centre=cube),
+        object_height=side,
+    )
+    assert out["route"] == "hand_geometry_unknown"
+    assert "reach_m" in out["detail"]

@@ -66,9 +66,6 @@ EMPTY_FRACTION = 0.04
 """A jaw opening at or under this (robot.get_gripper, 1.0 = open) closed on
 nothing: 3.8 mm on a 94 mm YAM span, the stop plus verifying-grasps' 3 mm margin."""
 
-FINGER_REACH = 0.010
-"""Closed linear_4310 fingertips reach this far below the tool centre [m]."""
-
 FLOOR_MARGIN = 0.004
 """Fingertips kept this far over the object's bottom at the grasp [m]."""
 
@@ -263,6 +260,7 @@ def run(
     min_hand_gap: float = MIN_HAND_GAP,
     reach_tolerance: float = REACH_TOLERANCE,
     empty_fraction: float = EMPTY_FRACTION,
+    finger_reach: float | None = None,
 ) -> Output:
     arms = [int(a) for a in (arm_ids if arm_ids is not None else (0, 1))]
     out: Output = {
@@ -314,6 +312,28 @@ def run(
         out["failed_arms"] = str(arms[1])
         return out
 
+    reach: dict[int, float] = {}
+    for a in arms:
+        if finger_reach is not None:
+            reach[a] = float(finger_reach)
+            continue
+        try:
+            finger = (ctx.tool("robot.describe_gripper", **on(a)) or {}).get("finger") or {}
+        except Exception as exc:  # routed as hand_geometry_unknown below
+            logger.info(
+                "picking-and-placing-two-objects: arm %d has no gripper description (%s)", a, exc
+            )
+            finger = {}
+        if not finger.get("stated", True) or finger.get("reach_m") is None:
+            out["route"] = "hand_geometry_unknown"
+            out["detail"] = (
+                f"arm {a}: fingertip reach below the tool centre unknown: pass finger_reach or have "
+                "robot.describe_gripper state finger.reach_m"
+            )
+            out["failed_arms"] = str(a)
+            return out
+        reach[a] = float(finger["reach_m"])
+
     objects = {"a": object_a_obb, "b": object_b_obb}
     places = {"a": place_a, "b": place_b}
 
@@ -337,7 +357,7 @@ def run(
         reach_down = float(np.abs(rot.T @ DOWN) @ half)
         bottom = centre[2] - reach_down
         grasp = centre.copy()
-        grasp[2] = max(centre[2], bottom + FINGER_REACH + FLOOR_MARGIN)
+        grasp[2] = max(centre[2], bottom + reach[a] + FLOOR_MARGIN)
         offset = grasp - centre
         place = np.array([float(places[name][k]) for k in "xyz"])
         release = place + offset + np.array([0.0, 0.0, float(release_height)])

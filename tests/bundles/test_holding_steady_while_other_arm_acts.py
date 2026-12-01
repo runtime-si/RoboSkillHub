@@ -101,6 +101,9 @@ class Arms:
                 "robot.close_gripper": close_gripper,
                 "robot.grasp_frame": {"rotation": DOWN, "rotation_flipped": DOWN_FLIPPED},
                 "robot.solve_ik": solve_ik,
+                "robot.describe_gripper": lambda arm_id=0: {
+                    "finger": {"stated": True, "reach_m": 0.010}
+                },
             }
         )
 
@@ -438,3 +441,13 @@ def test_example_declares_every_route():
     mapping = sg["conditional_edges"]["hold"]["mapping"]
     assert set(mapping) == {"holding", "hold_lost", "unreachable"}
     assert mapping["holding"] == "act" and ["act", "release"] in sg["edges"]
+
+
+def test_unknown_finger_reach_is_hand_geometry_unknown(scripts):
+    arms = Arms()
+    ctx = arms.ctx()
+    ctx._responses["robot.describe_gripper"] = lambda arm_id=0: {"finger": {"stated": False}}
+    out = scripts["hold"].run(ctx, object_obb=CUBE)
+    assert out["route"] == "hand_geometry_unknown"
+    assert "reach_m" in out["detail"]
+    assert not arms.moves()
