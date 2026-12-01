@@ -15,6 +15,7 @@ metadata:
       code: https://github.com/elpis-lab/ActivePusher/blob/2ea717b2d10e/models/physics.py
       upstream_license: MIT
 gap:
+  requires: {connector: [robot.grasp_frame]}
   allowed_tools:
     - robot.get_ee_pose
     - robot.go_to_pose
