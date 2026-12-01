@@ -19,6 +19,7 @@ metadata:
     provenance:
       authors: [runtime-si]
 gap:
+  requires: {connector: [robot.grasp_frame]}
   allowed_tools:
     - robot.get_ee_pose
     - robot.grasp_frame
@@ -29,12 +30,12 @@ gap:
     - robot.go_to_pose
   required_inputs:
     object_obb: OrientedBoundingBox
-    place: Point3
+    place: Vec3
   produces_outputs:
     duration_s: float
     max_tracking_error_rad: float
-    tracks: "stream_joints form: {hz, mode, chunks: [{arm: [[j1..j6 hardware, grip_open], ...]}], max_row_jump_rad, row_jump_ok}"
-    waypoints: "12 timed joint waypoints with gripper_open, for move connectors"
+    tracks: Trajectory
+    waypoints: Trajectory
   exit_conditions:
     placed: The trajectory ran and the hand ended within reach_tolerance_m (10 mm) of where it started.
     grasp_missed: Only with verify_grasp=true (two calls split at the closing stop) - the jaws closed on nothing.
@@ -45,6 +46,10 @@ gap:
 ---
 
 # picking-and-placing-in-one-continuous-trajectory
+
+`place` is the world point `{x, y, z}` under the object's centre. `tracks` is the `stream_joints` form
+`{hz, mode, chunks: [{arm: [[j1..j6 hardware, grip_open], ...]}], max_row_jump_rad, row_jump_ok}`;
+`waypoints` is a list of 12 `{t, positions, gripper_open}` for move connectors.
 
 The stepwise pick-and-place makes ~8 separate moves, each accelerating from and stopping at rest, with a
 10 cm hover. This skill makes the same motion one trajectory.
