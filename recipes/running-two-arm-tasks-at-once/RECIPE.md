@@ -48,8 +48,8 @@ recipe:
       recovery: [robot.open_gripper]
   routes:
     clearance: {clear: concurrent, too_close: sequential, unknown: sequential}
-    concurrent: {both_done: done, one_failed: partial, deadlock_timeout: sequential, unsafe_refused: pick_place_two}
-    sequential: {both_done: done, one_failed: partial, deadlock_timeout: abort, unsafe_refused: pick_place_two}
+    concurrent: {both_succeeded: done, one_failed: partial, both_failed: abort, deadlock_timeout: sequential, refused: pick_place_two}
+    sequential: {both_succeeded: done, one_failed: partial, both_failed: abort, deadlock_timeout: abort, refused: pick_place_two}
     pick_place_two: {both_placed: done, one_placed: partial, none_placed: abort, unreachable: abort}
 ---
 
@@ -79,9 +79,10 @@ coordinated two-object skill as a last resort.
 2. **The runner arbitrates every move.** `running-two-skills-concurrently-on-two-arms`
    predicts each move's clearance against the other arm and makes an arm wait
    while it would come too close.
-   - `deadlock_timeout` (the arms kept blocking each other): the sequential
-     mode, where one arm stands still while the other works.
-   - `unsafe_refused` (clearance not predictable, the arms already too close, no
+   - `deadlock_timeout` (the arms kept blocking each other and the runner's own
+     fall-back to sequential could not clear it): the sequential mode, where one
+     arm stands still while the other works.
+   - `refused` (clearance not predictable, the arms already too close, no
      arm assignment reaches both targets, a skill does not load): sequential
      would hit the same wall, so a pick-and-place pair goes to
      `picking-and-placing-two-objects`, which re-plans the assignment of objects
@@ -89,7 +90,7 @@ coordinated two-object skill as a last resort.
      `unreachable` ends in `abort`.
 3. **No retries inside the recipe.** `one_failed` ends in `partial`: the runner
    has paused the other arm at its start pose, and the finished task must not
-   be redone. The planner re-plans the failed skill only (`route_a` / `route_b`
+   be redone. `both_failed` ends in `abort`. The planner re-plans the failed skill only (`route_a` / `route_b`
    name it). A `deadlock_timeout` in sequential mode would be a fault, so it
    aborts. Both failure ends open the grippers.
 
@@ -102,9 +103,9 @@ pick-and-place, otherwise that branch ends in `abort` (`unreachable`).
 
 ## The concurrent runner
 
-Exits as on branch `skills-running-two-skills-concurrently-on-two-arms`
-(PR #246): `both_done`, `one_failed`, `deadlock_timeout`, `unsafe_refused`.
-Its sequential / interleaved mode is still being added there. The
-`sequential` node uses it through its note, because recipe nodes carry no
-parameters. If the mode lands under other exit names, `roboskillhub check`
-names them.
+Exits of `running-two-skills-concurrently-on-two-arms` (PR #246):
+`both_succeeded`, `one_failed`, `both_failed`, `deadlock_timeout`, `refused`.
+The `sequential` node is the same runner with `mode: sequential`, given through
+its note, because recipe nodes carry no parameters. Its `threaded` mode needs a
+connector with per-arm setpoints; on a server that runs one move at a time it
+uses `interleaved` (its `auto` mode picks this from `robot.describe_robot`).
