@@ -952,3 +952,11 @@ skills/pushing-to-a-target-region-with-residual-physics/scripts/push_to_region.p
 ActivePusher (https://github.com/elpis-lab/ActivePusher, models/physics.py), MIT,
 Copyright (c) 2025 Elpis Lab; licence in the bundle's LICENSE.activepusher, the file's header lists
 the changes.
+
+tools/n3d-vlm/tools.py runs N3D-VLM (https://github.com/W-Ted/N3D-VLM, demo.py
+and its modules at commit 17ebc91844b7b19c1343f715bb85992164e357a5, with its
+MoGe submodule), Apache-2.0, Copyright (c) the N3D-VLM authors, unmodified in a
+subprocess, with the checkpoint yuxinhk/N3D-VLM (commit
+7970ecf8d93b1d504788dc2a4e3adeb5e8b2101a, Apache-2.0) downloaded on first use.
+Its point-cloud layout (get_moge_data) and box format (pcd.py MyBboxes_uv,
+uvz_to_xyz) are reimplemented in tools.py; the module header lists the changes.

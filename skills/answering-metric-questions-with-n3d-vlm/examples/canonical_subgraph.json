@@ -1,0 +1,43 @@
+{
+  "skill": "answering-metric-questions-with-n3d-vlm",
+  "inputs": {},
+  "outputs": {
+    "closer": {
+      "$ref": "ask.closer"
+    },
+    "answer": {
+      "$ref": "ask.answer"
+    },
+    "evidence": {
+      "$ref": "ask.evidence"
+    }
+  },
+  "nodes": {
+    "ask": {
+      "type": "script",
+      "script": "scripts/answer_metric.py",
+      "inputs": {
+        "kind": "closer",
+        "object_description": "black pen holder with a grid of round holes",
+        "other_description": "red Expo marker lying on the table"
+      }
+    }
+  },
+  "edges": [
+    [
+      "START",
+      "ask"
+    ],
+    [
+      "ask",
+      "END"
+    ]
+  ],
+  "exit": {
+    "router_field": "route",
+    "success_values": [
+      "answered"
+    ]
+  },
+  "on_error": "not_found"
+}

@@ -97,6 +97,7 @@ def test_detect_converts_box_2d_to_pixels(ger, image, monkeypatch):
     }
     assert det["label"] == "cup"
     assert det["score"] == 1.0  # default when the model reports no score
+    assert captured["client_kwargs"] == {"http_options": {"api_version": "v1beta"}}
 
     # Request shaping: PNG part + detection prompt, default model.
     assert captured["model"] == ger.DEFAULT_MODEL == "gemini-robotics-er-2-preview"

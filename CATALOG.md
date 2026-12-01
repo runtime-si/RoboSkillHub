@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-37 tools, 197 skills, 4 policies, 2 recipes and 2 papers.
+38 tools, 198 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -31,6 +31,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`mm-grounding-dino`](#mm-grounding-dino) | perceive | MM-Grounding-DINO open-vocabulary detection (OpenMMLab's open retraining of Grounding DINO, Apache-2.0 weights) with… | any, *tuned on* yam-station-orbbec-overhead |
 | [`molmo`](#molmo) | perceive | Visual pointing and Q&A via the Molmo VLM served from a self-hosted vLLM endpoint (OpenAI-compatible API). | any |
 | [`move-classifier`](#move-classifier) | perceive | Trains and runs the 27-class "which way to nudge" classifier of vision-guided rack insertion (ResNet18, ImageNet… | any |
+| [`n3d-vlm`](#n3d-vlm) | perceive | N3D-VLM (Qwen2.5-VL-7B with a point-cloud encoder) run locally on a GPU over one RGB-D frame. | any |
 | [`omdet-turbo`](#omdet-turbo) | perceive | OmDet-Turbo fast open-vocabulary detection (omlab/omdet-turbo-swin-tiny-hf, Apache-2.0). | any, *tuned on* yam-station-orbbec-overhead |
 | [`owlv2`](#owlv2) | perceive | OWLv2 open-vocabulary detection (google/owlv2-*, Apache-2.0) in two modes. | any |
 | [`pose6d`](#pose6d) | perceive | 6D pose of a known rigid part from depth. | any |
@@ -59,6 +60,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | Skill | Stage | What it does | Robots |
 | --- | --- | --- | --- |
 | [`anchoring-a-bin-to-its-walls-from-the-wrist-camera`](#anchoring-a-bin-to-its-walls-from-the-wrist-camera) | perceive | Re-anchors a tall open bin (a parts box picked from) to where the wrist depth camera sees its walls. | any, *tuned on* yam_i2rt |
+| [`answering-metric-questions-with-n3d-vlm`](#answering-metric-questions-with-n3d-vlm) | perceive | Answers one metric question about objects seen by an RGB-D camera. | any |
 | [`augmenting-sim-depth-with-a-fitted-d405-noise-model`](#augmenting-sim-depth-with-a-fitted-d405-noise-model) | perceive | Replaces each simulated depth image of an observation with the same image under Intel RealSense D405 noise fitted to… | any |
 | [`calibrating-arm-to-arm-base-transform`](#calibrating-arm-to-arm-base-transform) | perceive | Measures where one arm's base sits in the other arm's base frame. | any |
 | [`calibrating-baseplate-stud-grid`](#calibrating-baseplate-stud-grid) | perceive | Estimates a LEGO or DUPLO baseplate's pose (the plate frame computing-brick-pose-from-stud-grid takes, and APEX-MR's… | any |
@@ -461,6 +463,19 @@ Trains and runs the 27-class "which way to nudge" classifier of vision-guided ra
   - `move-classifier.train`: Train the classifier on a folder of self-labelled crops (index.jsonl of measured offsets).
   - `move-classifier.predict`: Which way to nudge (x, y, yaw signs, world frame) from one cropped wrist image.
 
+### n3d-vlm
+
+perceive · robots: any · Apache-2.0 · v0.1.0 · [`SKILL.md`](tools/n3d-vlm/SKILL.md) · [upstream](https://github.com/W-Ted/N3D-VLM/tree/17ebc91844b7b19c1343f715bb85992164e357a5)
+
+N3D-VLM (Qwen2.5-VL-7B with a point-cloud encoder) run locally on a GPU over one RGB-D frame - metric 3D boxes of the objects a question names (camera frame, metres) and its spatial-reasoning answer (distances, sizes, which is in front). Use when a perceive stage wants a 3D box of a described object, or a rough metric spatial answer, from the robot's own depth instead of a monocular estimate; on our wrist frames its numbers are not better than a plain VLM (see Results).
+
+- **Weights**: `hf://yuxinhk/N3D-VLM@7970ecf8d93b1d504788dc2a4e3adeb5e8b2101a`
+- **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
+- **Note**: Runs upstream demo.py in a subprocess (model reloaded per call, ~1 min); pass all questions about a frame in one call.
+- **Functions**:
+  - `n3d-vlm.ask`: Spatial / metric answers about one RGB-D frame plus the metric 3D boxes N3D-VLM grounded for them.
+  - `n3d-vlm.locate`: Metric 3D boxes (camera frame, metres) of a described object from one RGB-D frame.
+
 ### omdet-turbo
 
 perceive · robots: any, *tuned on* yam-station-orbbec-overhead · tasks: pick-place, sorting · Apache-2.0 · v0.1.0 · [`SKILL.md`](tools/omdet-turbo/SKILL.md) · [upstream](https://github.com/huggingface/transformers/tree/b39d97c836e8d9f0ee6035a87c7a3ce5eaea43a8/src/transformers/models/omdet_turbo)
@@ -752,6 +767,20 @@ Re-anchors a tall open bin (a parts box picked from) to where the wrist depth ca
   - `anchored`: At least one wall was read in this look, and the reading lies within max_shift (10 cm) of bin_obb and, once two readings are held, within outlier (3 cm) of their median; it is added to `shifts`, and anchored_obb is bin_obb moved by the median of all of them.
   - `outlier`: A wall was read but the reading was not counted (too far from bin_obb, or from the median of the looks so far); `shift` carries it, `shifts` is unchanged, and anchored_obb is bin_obb moved by the median of the earlier looks (bin_obb itself when there are none).
   - `walls_not_seen`: No wall could be read - no posed wrist depth camera, fewer than 800 wall-coloured points in the wall's height band, or no wall with a dense enough sheet; anchored_obb as for outlier.
+
+### answering-metric-questions-with-n3d-vlm
+
+perceive · robots: any · tasks: pick-place, insertion, sorting · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/answering-metric-questions-with-n3d-vlm/SKILL.md) · [upstream](https://github.com/W-Ted/N3D-VLM/tree/17ebc91844b7b19c1343f715bb85992164e357a5)
+
+Answers one metric question about objects seen by an RGB-D camera - a size, the distance between two objects, how far one is from the camera, which of two is closer to the gripper's camera, or the 3D box of a described object - with N3D-VLM over the camera's own depth, and routes answered / not_found. Use when a graph needs a rough metric fact or a 3D box of a referred object without a segmenter and fitted geometry; for millimetre sizes (hole pitch, pen diameter) measure from depth instead, N3D-VLM's numbers were not better than a plain VLM on our wrist frames.
+
+- **In**: `kind` string, `object_description` string
+- **Out**: `value_m` float, `closer` string, `box_center_m` Vec3, `box_size_m` Vec3, `answer` string, `evidence` string
+- **Calls**: [`n3d-vlm`](#n3d-vlm); connector `robot.get_observation`
+- **Scripts**: [`answer_metric`](skills/answering-metric-questions-with-n3d-vlm/scripts/answer_metric.py)
+- **Exits**:
+  - `answered`: A length was read from N3D-VLM's answer (or, when it gave none, from its grounded boxes), the answer named one of the two objects as closer, or a grounded box matched the object.
+  - `not_found`: The answer held no length, named neither object and the boxes could not decide, or no grounded box matched the object; nothing is claimed.
 
 ### augmenting-sim-depth-with-a-fitted-d405-noise-model
 
