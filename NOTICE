@@ -919,3 +919,10 @@ skills/trying-arms-in-fallback-order/scripts/try_arms.py follows the two-arm
 pickup pattern of geodude (https://github.com/personalrobotics/geodude,
 src/geodude/robot.py Robot.pickup), MIT License, Copyright (c) 2025
 Siddhartha Srinivasa; no code is copied.
+
+skills/executing-two-arm-plans-with-a-temporal-plan-graph/scripts/run_tpg.py
+adapts the Temporal Plan Graph of APEX-MR
+(https://github.com/intelligent-control-lab/APEX-MR, commit 46a9448,
+src/tpg.cpp TPG::init and TPG::findCollisionDeps), MIT License, Copyright (c)
+2025 Intelligent Control Lab; the file's header lists the changes, and the
+license is skills/executing-two-arm-plans-with-a-temporal-plan-graph/LICENSE.apex-mr.
