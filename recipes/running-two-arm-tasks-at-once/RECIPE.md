@@ -47,10 +47,10 @@ recipe:
       end: failure
       recovery: [robot.open_gripper]
   routes:
-    clearance: {clear: concurrent, too_close: sequential, unknown: sequential}
+    clearance: {clear: concurrent, too_close: sequential, unknown: sequential, hand_geometry_unknown: sequential}
     concurrent: {both_succeeded: done, one_failed: partial, both_failed: abort, deadlock_timeout: sequential, refused: pick_place_two}
     sequential: {both_succeeded: done, one_failed: partial, both_failed: abort, deadlock_timeout: abort, refused: pick_place_two}
-    pick_place_two: {both_placed: done, one_placed: partial, none_placed: abort, unreachable: abort}
+    pick_place_two: {both_placed: done, one_placed: partial, none_placed: abort, unreachable: abort, hand_geometry_unknown: abort}
 ---
 
 # Each arm its own job, at the same time

@@ -26,10 +26,11 @@ metadata:
       code: https://github.com/robotwin-Platform/RoboTwin/blob/main/envs/place_dual_shoes.py
       upstream_license: MIT
 gap:
-  requires: {connector: [robot.grasp_frame]}
+  requires: {connector: [robot.grasp_frame, robot.describe_gripper]}
   allowed_tools:
     - robot.get_ee_pose
     - robot.get_gripper
+    - robot.describe_gripper
     - robot.go_to_pose
     - robot.go_to_pose_cartesian
     - robot.open_gripper
@@ -57,6 +58,7 @@ gap:
     both_placed: Both arms held their object by the jaw opening after the lift and after the lowering, opened at the release height over their place points; failed_arms is empty. What the hands did, not where the objects ended - re-perceive (verifying-placement) before relying on it.
     one_placed: One arm placed its object, the other did not; failed_arms names it and outcome_a / outcome_b say why (grasp_missed, dropped, move_refused, clearance).
     none_placed: Neither arm placed its object; failed_arms names both, outcome_a / outcome_b say why.
+    hand_geometry_unknown: Neither `finger_reach` nor robot.describe_gripper's stated `finger.reach_m` gives an arm's fingertip reach below the tool centre; `detail` names the arm and the missing field, failed_arms the arm, and nothing moved.
     unreachable: No assignment of the two objects to the two arms has an IK preview reaching every pose of both plans, the arm ids are equal, or the connector reports no separate second arm; failed_arms names the arm(s) without a plan and nothing moved.
   canonical_scripts:
     - pick_place_two: scripts/pick_place_two.py
@@ -77,7 +79,7 @@ arm (`arm_id`).
    all: a connector that clamps or ignores `arm_id` would move the first arm
    twice.
 2. **A plan per object and arm.** Top-down grasp at the object's centre
-   (floored so the closed fingertips, 10 mm under the tool centre, stay 4 mm
+   (floored so the closed fingertips, `finger_reach` under the tool centre (10 mm on a YAM), stay 4 mm
    over its bottom), closing across its narrower horizontal side (both sides
    when they are within 5 mm). The hand keeps its grasp rotation, so the
    object rides at a fixed offset: the release point puts the object's bottom

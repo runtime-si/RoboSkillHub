@@ -27,7 +27,7 @@ metadata:
       code: https://github.com/hello-robot/stretch_ai/blob/6272b28e3ff7be482af3b427a4551d1772ebf7d7/src/stretch/agent/operations/grasp_object.py
       upstream_license: Apache-2.0
 gap:
-  requires: {connector: [robot.grasp_frame, robot.describe_gripper, robot.set_grip]}
+  requires: {connector: [robot.grasp_frame, robot.describe_gripper, robot.describe_workspace, robot.set_grip]}
   allowed_tools:
     - robot.get_observation
     - robot.get_ee_pose
@@ -36,6 +36,7 @@ gap:
     - robot.solve_ik
     - robot.grasp_frame
     - robot.describe_gripper
+    - robot.describe_workspace
     - robot.get_gripper
     - robot.set_grip
     - robot.open_gripper
@@ -56,6 +57,7 @@ gap:
     unverified: Closed and lifted, but the gripper reports no jaw gap (no position feedback), so nothing tells a held part from an empty hand; check by another sense before relying on it.
     missed: The jaws closed on nothing, or the part slipped out in the lift; the jaws are opened and the hand lifted clear.
     lost_target: There is no wrist camera, the segmenter never found the part near the coarse estimate in MAX_LOST frames from the pregrasp view, or (fallback=false) it lost the part mid-servo; the hand stays where it was, jaws open.
+    hand_geometry_unknown: The fingertip reach (`tip_reach`, else robot.describe_gripper's stated `finger.reach_m`) or the lowest tool centre over the support (`min_tool_height`, else `min_tool_height_m` from robot.describe_gripper or robot.describe_workspace) is not given; `detail` names the missing field. Nothing moved.
     unreachable: No top-down grasp rotation, no pregrasp view passed the IK preview and the clearance floor or arrived within 15 mm, or a move of the open-loop grasp was refused; `detail` lists each attempt.
   canonical_scripts:
     - servo_grasp: scripts/servo_grasp.py
@@ -157,8 +159,8 @@ tool centre together and cancel; what is left is the mount calibration.
    read the gap again.
 
 The grasp height is `grasp_depth` below the measured top (default half the
-part's height, at most 12 mm), never under 14 mm above the support (the OBB's
-bottom).
+part's height, at most 12 mm), never under the robot's lowest tool centre over
+the support (the OBB's bottom; 14 mm on a real YAM station).
 
 `servo=false` skips the camera: the jaws pre-shape and the hand goes straight
 to the coarse estimate (the open-loop baseline, the source's
@@ -175,6 +177,11 @@ to the coarse estimate (the open-loop baseline, the source's
   `pregrasp_height` (0.06 m), `pregrasp_range` (0.20 m), `align_tolerance` (0.0015 m), `lateral_step`
   (0.010 m), `descent_step` (0.015 m), `max_iterations` (30), `lift_height`
   (0.05 m), `min_score` (0.3), `check_reach` (true).
+- `tip_reach`, `min_tool_height` [m] (from the robot): the fingertips past the
+  tool centre and the lowest tool centre over the support. Unset, they are
+  robot.describe_gripper's stated `finger.reach_m` and `min_tool_height_m`
+  (else robot.describe_workspace's `min_tool_height_m`); with neither the skill
+  exits `hand_geometry_unknown`.
 - `arm_id`, `tolerance`, `max_steps`: passed on only when set (`arm_id`
   when nonzero; `tolerance` / `max_steps` to `robot.go_to_pose` only).
 
@@ -215,9 +222,10 @@ the plane), `final_error` (last measured lateral error), `mode`,
 - **`MAX_JUMP = 0.02` m**, first-sight bound half-diagonal + 30 mm: as in
   refining-target-from-wrist-closeup; an estimate that jumps further is
   another object.
-- **`MIN_TABLE_CLEARANCE = 0.014` m**: a real YAM station refuses a lower
-  tool centre. **`TIP_REACH = 0.0102` m**: the station's linear_4310
-  fingertips below the tool centre, when `describe_gripper` does not say.
+- **Tool floor and fingertip reach** come from the robot, never a default: a
+  real YAM station refuses a tool centre under 14 mm and its linear_4310's
+  fingertips reach 10.2 mm below the tool centre; the Lambda2's tool centre is
+  its fingertips (reach 0, floor 1 mm).
 - **`EMPTY_MARGIN = 0.003` m**: as grasping-flat-objects.
 
 ## Measured

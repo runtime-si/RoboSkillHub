@@ -39,9 +39,6 @@ APPROACH_LINE_M = 0.10
 #: Drawn finger length behind the jaw line [m]. A drawing length, about the
 #: linear_4310's exposed finger; not used for any decision.
 FINGER_DRAW_M = 0.045
-#: Open span [m] when robot.describe_gripper states none: the linear_4310's
-#: 94 mm (the real station's and the twin's describe_gripper).
-DEFAULT_SPAN_M = 0.094
 #: A drawn point counts as hidden when it lies this far behind the depth
 #: image's surface [m]: the real overhead camera's calibration RMS is 5.4 mm
 #: and its depth noise a few mm at 1 m; twice that keeps noise from dashing.
@@ -294,16 +291,18 @@ def _hand_axes(
     return _unit(rotation @ a_local), _unit(rotation @ c_local), source
 
 
-def _gripper_size(ctx: NodeContext, on_arm: dict[str, Any]) -> tuple[float, float]:
+def _gripper_size(ctx: NodeContext, on_arm: dict[str, Any]) -> tuple[float | None, float | None]:
+    """robot.describe_gripper's open span and stated fingertip reach [m]; None where it says nothing."""
     try:
         g = ctx.tool("robot.describe_gripper", **on_arm) or {}
     except Exception as exc:  # noqa: BLE001
-        logger.warning("preview_target: describe_gripper failed (%s); a linear_4310 assumed", exc)
+        logger.warning("preview_target: describe_gripper failed (%s)", exc)
         g = {}
-    span = float(g.get("span_m") or g.get("open_footprint_m") or DEFAULT_SPAN_M)
+    raw = g.get("span_m") or g.get("open_footprint_m")
+    span = float(raw) if raw else None
     finger = g.get("finger") or {}
-    reach = float(finger.get("reach_m") or 0.0) if finger.get("stated", True) else 0.0
-    return span, reach
+    stated = finger.get("stated", True) and finger.get("reach_m") is not None
+    return span, (float(finger["reach_m"]) if stated else None)
 
 
 def build_prompt(
@@ -397,6 +396,7 @@ def run(
     observation: dict[str, Any] | None = None,
     cameras: list[str] | None = None,
     jaw_width: float | None = None,
+    tip_reach: float | None = None,
     approach: Any = None,
     close_axis: Any = None,
     geometry_cues: bool = True,
@@ -407,7 +407,8 @@ def run(
 
     ``observation`` defaults to a fresh ``robot.get_observation``. ``approach`` / ``close_axis``
     (world vectors, as ``robot.grasp_frame`` returns them) override the axes read off the
-    target's rotation; ``jaw_width`` overrides ``robot.describe_gripper``'s open span.
+    target's rotation; ``jaw_width`` / ``tip_reach`` override ``robot.describe_gripper``'s open span /
+    fingertip reach (with neither, the route is ``hand_geometry_unknown``).
     """
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
     centre = _vec(target_pose["position"])
@@ -416,9 +417,24 @@ def run(
     else:
         a_w, c_w, axes_from = _hand_axes(ctx, _rotation(target_pose["rotation"]), on_arm)
     c_w = _unit(c_w - (c_w @ a_w) * a_w)
-    span, reach = _gripper_size(ctx, on_arm)
-    if jaw_width is not None:
-        span = float(jaw_width)
+    if jaw_width is None or tip_reach is None:
+        stated_span, stated_reach = _gripper_size(ctx, on_arm)
+        jaw_width = stated_span if jaw_width is None else jaw_width
+        tip_reach = stated_reach if tip_reach is None else tip_reach
+    missing = [
+        name
+        for name, value in (
+            ("span_m (jaw_width)", jaw_width),
+            ("finger.reach_m (tip_reach)", tip_reach),
+        )
+        if value is None
+    ]
+    if missing:
+        why = "gripper geometry unknown from inputs and robot.describe_gripper: " + ", ".join(
+            missing
+        )
+        return _result("hand_geometry_unknown", reason=why)
+    span, reach = float(jaw_width), float(tip_reach)
     segments = gripper_segments(centre, a_w, c_w, span, reach)
 
     if observation is None:

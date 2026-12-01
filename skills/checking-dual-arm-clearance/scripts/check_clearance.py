@@ -59,10 +59,6 @@ model, for the same joint change, before the model is not trusted [m]."""
 SAME_ARM = 0.001
 """Two arm readings this close (tool position) are one arm read twice [m]."""
 
-FINGER_TRAVEL = 0.0475
-"""Each linear_4310 finger's slide at full open [m]; 0 is closed (i2rt MJCF
-joint7/joint8 range)."""
-
 DEFAULT_TCP = ((0.0, 0.0, -0.1347), (0.0, 1.0, 0.0, 0.0))
 """Tool centre in the ``gripper`` body frame: 134.7 mm along -z, turned 180 deg
 about x (wxyz), the i2rt MJCF's grasp_site. Used when robot.describe_arm states
@@ -358,7 +354,7 @@ def _axis_angle(axis, angle: float) -> np.ndarray:
     return np.eye(3) + math.sin(angle) * k + (1 - math.cos(angle)) * (k @ k)
 
 
-def forward_kinematics(q, finger: float = FINGER_TRAVEL) -> dict[str, np.ndarray]:
+def forward_kinematics(q, finger: float = 0.0) -> dict[str, np.ndarray]:
     """Every body's frame in the arm's base frame (4x4) for 6 arm joints and one finger slide [m]."""
     out: dict[str, np.ndarray] = {}
     for name, parent, _, _, joint, axis in _CHAIN:
@@ -605,6 +601,20 @@ def _resample(path: list[np.ndarray], n: int) -> list[np.ndarray]:
 
 
 # ---------------------------------------------------------------- the skill
+def _finger_travel(ctx: NodeContext, arm_id: int) -> float:
+    """One finger's slide from closed to full open [m]: half of robot.describe_gripper's
+    open span less its closed width, or 0 when the gripper does not say."""
+    try:
+        g = ctx.tool("robot.describe_gripper", **_on(arm_id)) or {}
+    except Exception as exc:  # routed as hand_geometry_unknown by the caller
+        logger.info("checking-dual-arm-clearance: no robot.describe_gripper (%s)", exc)
+        return 0.0
+    fit = g.get("width_fit") or {}
+    span = float(g.get("span_m") or g.get("max_grasp_width_m") or fit.get("at_open_m") or 0.0)
+    closed = float(fit.get("at_closed_m") or g.get("min_grasp_width_m") or 0.0)
+    return max(0.0, (span - closed) / 2.0)
+
+
 def run(
     ctx: NodeContext,
     arm_a: int = 0,
@@ -622,6 +632,7 @@ def run(
     joint_step_rad: float = JOINT_STEP,
     cartesian_step_m: float = CARTESIAN_STEP,
     skip_links: str = "",
+    finger_travel: float = 0.0,
 ) -> Output:
     nan = float("nan")
     out: Output = {
@@ -759,12 +770,19 @@ def run(
 
     fingers = {}
     for arm_id, override in ((arm_a, grip_a), (arm_b, grip_b)):
+        travel = float(finger_travel or 0.0) or _finger_travel(ctx, arm_id)
+        if travel <= 0.0:
+            out["route"] = "hand_geometry_unknown"
+            return unknown(
+                f"arm {arm_id}: single-finger travel unknown: pass finger_travel or have "
+                "robot.describe_gripper state span_m (or max_grasp_width_m)"
+            )
         frac = (
             float(override)
             if override is not None and float(override) >= 0
             else state[arm_id]["grip"]
         )
-        fingers[arm_id] = FINGER_TRAVEL * min(1.0, max(0.0, frac))
+        fingers[arm_id] = travel * min(1.0, max(0.0, frac))
 
     # 5. Capsule clearance at every sample (RoboRSI: d - (r1 + r2) over all
     #    cross-arm pairs, minimum kept with the pair that made it).

@@ -290,7 +290,7 @@ def test_a_gripper_without_width_fit_reads_against_its_span(script):
     assert out["features"]["gripper_stop_m"] == 0.0
 
 
-def test_describe_gripper_failure_falls_back_to_the_linear_4310(script):
+def test_describe_gripper_failure_without_a_given_hand_is_hand_geometry_unknown(script):
     def boom(**_):
         raise RuntimeError("no hand")
 
@@ -302,6 +302,22 @@ def test_describe_gripper_failure_falls_back_to_the_linear_4310(script):
         }
     )
     out = script.run(ctx, history=good_lift(), sample_interval_s=0.0)
+    assert out["route"] == "hand_geometry_unknown"
+    assert "span_m" in out["reason"] and "reach_m" in out["reason"]
+
+
+def test_a_given_hand_needs_no_describe_gripper(script):
+    def boom(**_):
+        raise RuntimeError("no hand")
+
+    ctx = FakeContext(
+        {
+            "robot.get_observation": lambda **_: obs_of(s(0.12, CUBE)),
+            "robot.describe_gripper": boom,
+            "robot.describe_workspace": {"surface_z": SURFACE},
+        }
+    )
+    out = script.run(ctx, history=good_lift(), sample_interval_s=0.0, hand=GRIPPER)
     assert out["features"]["gripper_span_m"] == pytest.approx(SPAN)
     assert out["route"] == "ok"
 
@@ -311,7 +327,7 @@ def test_too_few_samples_raises(script):
         script.run(ctx_for(s(0.1, OPEN)), n_samples=1, sample_interval_s=0.0)
 
 
-def test_no_surface_anywhere_raises(script):
+def test_no_surface_anywhere_is_hand_geometry_unknown(script):
     ctx = FakeContext(
         {
             "robot.get_observation": lambda **_: obs_of(s(0.12, CUBE)),
@@ -319,8 +335,9 @@ def test_no_surface_anywhere_raises(script):
             "robot.describe_workspace": {},
         }
     )
-    with pytest.raises(ValueError):
-        script.run(ctx, history=good_lift(), sample_interval_s=0.0)
+    out = script.run(ctx, history=good_lift(), sample_interval_s=0.0)
+    assert out["route"] == "hand_geometry_unknown"
+    assert "surface_z" in out["reason"]
 
 
 def test_arm_id_is_passed_only_when_nonzero(script):
@@ -336,4 +353,6 @@ def test_every_route_is_declared_in_the_example(script, skills_registry):
     )
     declared = set(graph["exit"]["success_values"]) | {graph["on_error"]}
     assert set(script.ROUTES) <= declared
-    assert set(script.ROUTES) | {"unknown"} == set(bundle.meta.exit_conditions)
+    assert set(script.ROUTES) | {"unknown", "hand_geometry_unknown"} == set(
+        bundle.meta.exit_conditions
+    )

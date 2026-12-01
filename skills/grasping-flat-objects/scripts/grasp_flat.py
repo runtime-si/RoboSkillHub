@@ -48,10 +48,6 @@ MIN_BITE = 0.0015
 """Least slab the fingertips must overlap below its top [m]; a slab whose top is
 lower than the fingertips plus this cannot be pinched with this tilt."""
 
-TIP_REACH = 0.0102
-"""Fingertips past the tool centre [m] when robot.describe_gripper states none:
-the YAM station's linear_4310, measured."""
-
 OPEN_CLEARANCE = 0.012
 """Each open fingertip's distance outside the slab's edge [m] when the jaws are
 opened only part way (a tilted grasp, so the lower fingertip stays near the support)."""
@@ -227,7 +223,7 @@ def slab_frame(
     }
 
 
-def diagonal_tilt_deg(thickness: float, half_width: float, tip_reach: float = TIP_REACH) -> float:
+def diagonal_tilt_deg(thickness: float, half_width: float, tip_reach: float) -> float:
     """The tilt for ``auto_tilt`` [deg], capped at MAX_TILT_DEG: the close line
     runs from the slab's near bottom edge (the lower fingertip TILT_TIP_CLEARANCE
     over the support) to just under its far top edge (MIN_BITE below it), and is
@@ -325,6 +321,7 @@ def run(
     reach_tolerance: float = REACH_TOLERANCE,
     descent_tolerance: float = DESCENT_TOLERANCE,
     check_reach: bool = True,
+    tip_reach: float = 0.0,
     arm_id: int = 0,
 ) -> Output:
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
@@ -358,15 +355,23 @@ def run(
 
     try:
         hand = ctx.tool("robot.describe_gripper", **on_arm)
-    except Exception as exc:  # the width check and the reach fall back to defaults
+    except Exception as exc:  # the width check is skipped; the reach must then be given
         logger.info("grasping-flat-objects: no gripper description (%s)", exc)
         hand = {}
+    hand = hand or {}
     fit = hand.get("width_fit") or {}
     at_open = float(fit.get("at_open_m") or hand.get("span_m") or 0.0)
     at_closed = float(fit.get("at_closed_m") or 0.0)
     finger = hand.get("finger") or {}
-    tip_reach = float(finger.get("reach_m") or 0.0) if finger.get("stated", True) else 0.0
-    tip_reach = tip_reach or TIP_REACH
+    if not tip_reach and finger.get("stated", True):
+        tip_reach = float(finger.get("reach_m") or 0.0)
+    if not tip_reach or float(tip_reach) <= 0.0:
+        out["route"] = "hand_geometry_unknown"
+        out["detail"] = (
+            "fingertip reach past the tool centre unknown: pass tip_reach or have robot.describe_gripper state finger.reach_m"
+        )
+        return out
+    tip_reach = float(tip_reach)
     clearance = float(finger.get("clearance_m") or 0.0)
     lo, hi = (float(v) for v in (roll_limits or ROLL_LIMITS))
 

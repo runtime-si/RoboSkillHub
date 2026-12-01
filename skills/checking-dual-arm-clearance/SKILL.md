@@ -26,10 +26,11 @@ metadata:
       code: https://github.com/nssmd/RoboRSI/tree/main/roborsi/embodied/skills/base/check_dual_arm_collision/robotwin
       upstream_license: Apache-2.0
 gap:
-  requires: {connector: [robot.describe_arm, robot.forward_kinematics]}
+  requires: {connector: [robot.describe_arm, robot.describe_gripper, robot.forward_kinematics]}
   allowed_tools:
     - robot.get_observation
     - robot.describe_arm
+    - robot.describe_gripper
     - robot.forward_kinematics
     - robot.solve_ik
   required_inputs: {}
@@ -47,6 +48,7 @@ gap:
   exit_conditions:
     clear: The capsule model's smallest cross-arm clearance over every sample of the planned motion is at least too_close_m (default 5 mm); min_clearance_m, closest_link_a / closest_link_b and at_fraction say where it is tightest.
     too_close: Somewhere along the planned motion (or now, with no plan given) the capsules come within too_close_m or overlap (negative min_clearance_m); at_fraction and closest_link_a / closest_link_b say where and which links.
+    hand_geometry_unknown: Neither `finger_travel` nor robot.describe_gripper (`span_m`, else `max_grasp_width_m`, less the closed width, halved) gives an arm's single-finger travel; `detail` names the arm and the missing field.
     unknown: The check could not be made - a second arm is not reported or reads as the first, an arm has no joint reading or not 6 joints, the connector's forward kinematics disagrees with the YAM model by more than 5 mm, a pose waypoint has no IK solution within the servo's tolerance or the IK changed branch along a straight leg, or the inputs conflict; `detail` says which.
   canonical_scripts:
     - check_clearance: scripts/check_clearance.py
@@ -108,6 +110,10 @@ All optional; with none, the check is of the two arms as they stand now.
 - `poses_a`, `poses_b`: tool-pose waypoints (gap `PoseSequence`).
 - `attached_a`, `attached_b`: held-object spheres (gap `AttachedObject`).
 - `grip_a`, `grip_b`: jaw opening fraction during the move (default: as read).
+- `finger_travel` [m] (from the robot): one finger's slide from closed to full
+  open. Unset, it is half of robot.describe_gripper's `span_m` (else
+  `max_grasp_width_m`) less its closed width; with neither the exit is
+  `hand_geometry_unknown`.
 - `order`: `a_then_b` | `b_then_a` | `together`.
 - `too_close_m` (0.005), `joint_step_rad` (0.01), `cartesian_step_m` (0.02).
 - `skip_links`: comma-separated link names to leave out (e.g. `gripper,base`).
@@ -131,7 +137,7 @@ and counts, per body:
 | link4 | 5 | 12-32 | collision mesh, k-means clusters |
 | link5 | 4 | 12-29 | collision mesh, k-means clusters |
 | gripper housing | 4 | 16-29 | MJCF mesh (the twin does not collide it; the real one is there) |
-| tip_left, tip_right | 49 each | 2-17 (median 6-8) | one per convex piece of the fingertip's collision decomposition; they slide 0-47.5 mm with the jaw |
+| tip_left, tip_right | 49 each | 2-17 (median 6-8) | one per convex piece of the fingertip's collision decomposition; they slide 0 to the hand's single-finger travel with the jaw (47.5 mm on the linear_4310) |
 
 The constants in the script carry the end points. The base, the hand housing
 and the D405 wrist camera bracket are not in the twin's arm-to-arm measure;

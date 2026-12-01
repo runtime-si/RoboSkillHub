@@ -27,10 +27,11 @@ metadata:
       code: https://github.com/robotwin-Platform/RoboTwin/blob/main/envs/put_object_cabinet.py
       upstream_license: MIT
 gap:
-  requires: {connector: [robot.grasp_frame]}
+  requires: {connector: [robot.grasp_frame, robot.describe_gripper]}
   allowed_tools:
     - robot.get_ee_pose
     - robot.get_gripper
+    - robot.describe_gripper
     - robot.go_to_pose
     - robot.go_to_pose_cartesian
     - robot.open_gripper
@@ -50,6 +51,7 @@ gap:
     acted: (act only) The other arm reached its start, every via point and the target (move), or stopped on contact on the last leg (press, `contact` true) or reached it; then it backed out to its start unless `detail` says it could not. The step's exit; release follows.
     held_and_released: The holder held (jaws above the stop, or a press that stopped on the object), the other arm's step ended `acted`, and at release the holder's tool centre was within pose_tolerance and angle_tolerance_deg of the hold pose and (grip) its jaw opening within grip_tolerance of the one at the hold; it then opened and backed out to its stand-off.
     hold_lost: The holder's jaws closed to the stop at the hold (missed), its press went down to the target (nothing under it), or at release its pose or jaw opening had changed past the tolerances (or a re-perceived object box had moved); the holder has let go and backed out.
+    hand_geometry_unknown: Neither `finger_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach below the tool centre; `detail` names the missing field. Nothing moved.
     unreachable: The holder could not reach above the object or down onto it, the connector does not report a separate second arm, the other arm could not reach its start or a waypoint (move mode, or the press target failed the IK preview), or the holder could not back out after letting go; `detail` says which. After a failed step the hold is still checked and released.
   canonical_scripts:
     - hold: scripts/hold.py
@@ -149,9 +151,10 @@ and `acted` are declared exits next to the three final ones.
 
 - **`PRE_GRASP = 0.05` m**: RoboTwin put_object_cabinet grasps the held
   drawer bar with `pre_grasp_dis=0.05`.
-- **`GRASP_HEIGHT = 0`**, **`FINGER_REACH = 0.010` m**, **`FLOOR_CLEARANCE =
-  0.003` m**: jaws close at mid-height (RoboTwin `grasp_dis` 0); the closed
-  linear_4310 fingertips reach 10.2 mm below the tool centre.
+- **`GRASP_HEIGHT = 0`**, **`FLOOR_CLEARANCE = 0.003` m**: jaws close at
+  mid-height (RoboTwin `grasp_dis` 0). The fingertip reach below the tool
+  centre is the `finger_reach` input, else robot.describe_gripper's stated
+  `finger.reach_m` (a YAM linear_4310's is 10.2 mm), else `hand_geometry_unknown`.
 - **`PRESS_DEPTH = 0.010` m**: not in the source (it grasps); in the twin
   the hand stopped on the cube's top 10 mm short of it, as intended.
 - **`GRIP_SETTLE_STEPS = 300`**: close_gripper's `settle_steps` before the

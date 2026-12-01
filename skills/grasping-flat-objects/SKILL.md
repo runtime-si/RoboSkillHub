@@ -58,6 +58,7 @@ gap:
   exit_conditions:
     grasped: The jaws closed across the slab, the gap within narrow_margin under and full_margin over its width across the jaws (and above empty_margin), and still did after the lift; the hand holds it. `lifted` says how far the hand rose (short when the object is heavy or caught; `detail` says so).
     missed: At least one axis was tried down to the grasp height but every close read empty, too wide or too narrow (not across the slab), the slab slipped out during the lift, a tilted grasp's closing steps were refused, or the descent stopped on the slab's top; the hand is open.
+    hand_geometry_unknown: Neither `tip_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach past the tool centre; `detail` names the missing field. Nothing moved.
     unreachable: No axis could be tried - the slab is too thin for the fingertips at this tilt (they cannot come below its top), wider than the open hand both ways, every grasp pose failed the IK preview, the hover was refused, or the jaws could not be turned; nothing was closed.
   canonical_scripts:
     - grasp_flat: scripts/grasp_flat.py
@@ -80,8 +81,8 @@ instead of at its box centre.
 2. Work out the heights over the support. Level (the default): the fingertips
    meet the slab `grasp_fraction` of its thickness up, no lower than
    `min_tip_clearance`; the tool centre may not go under 15 mm (a real YAM
-   station refuses lower) and the fingertips reach 10.2 mm below it, so the
-   fingertips are at 4.8 mm at the lowest. If they would end less than 1.5 mm
+   station refuses lower) and the fingertips reach `tip_reach` below it (10.2
+   mm on a YAM linear_4310, so its fingertips are at 4.8 mm at the lowest). If they would end less than 1.5 mm
    below the slab's top the axis is refused as too thin, rather than closing on
    air (an 8 mm slab is pinched at 4.8 mm; a 5 mm one is refused level).
 3. Preview the grasp pose with `robot.solve_ik` for both wrist solutions; turn
@@ -129,6 +130,9 @@ off unless your hand's fingertips are compliant enough to wedge under an edge.
   `yaw_tolerance_deg` (5), `roll_limits` (the last joint's range, default the
   YAM's +-120 deg), `reach_tolerance` (0.015 m), `descent_tolerance`
   (0.006 m), `check_reach` (true), `arm_id`.
+- `tip_reach` (from the robot): fingertips past the tool centre [m]; unset, it
+  is robot.describe_gripper's `finger.reach_m` when `finger.stated`, and with
+  neither the skill exits `hand_geometry_unknown`.
 
 ## Outputs
 
@@ -154,9 +158,9 @@ re-perceive it before relying on its pose in the hand.
 
 - **`GRASP_FRACTION = 0.45`, `MIN_TIP_CLEARANCE = 0.004` m** are RoboRSI's
   `_GRASP_FRAC` and `_MIN_ABOVE_TABLE_M`.
-- **`MIN_TOOL_HEIGHT = 0.015` m, `TIP_REACH = 0.0102` m**: a real YAM station
-  refuses a tool centre under 14 mm over its table, and the linear_4310's
-  fingertips reach 10.2 mm below the tool centre. RoboRSI lowered its own
+- **`MIN_TOOL_HEIGHT = 0.015` m**: a real YAM station refuses a tool centre
+  under 14 mm over its table. The fingertip reach comes from the robot (a YAM
+  linear_4310's fingertips reach 10.2 mm below the tool centre). RoboRSI lowered its own
   descend floor to the table instead, which a YAM station will not do.
 - **`MIN_BITE = 0.0015` m**: a choice; less pad than that on the slab's side
   pinches its top edge, if anything.

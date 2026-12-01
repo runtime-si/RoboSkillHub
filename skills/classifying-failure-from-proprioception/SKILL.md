@@ -42,7 +42,8 @@ gap:
     fumble: Repeated open / close - at least 6 grip transitions with the tool centre low, or at least 4 anywhere (gated by chunks_elapsed).
     drop: The hand opened while the tool centre was more than 60 mm over table level, or a held object's jaw closed to its stop with the hand still shut above carrying height (a slip).
     stuck_mid_air: The hand is closed on something above carrying height but the arm is frozen short of its commanded target.
-    unknown: The arm could not be read, there were fewer than two samples, or no surface height was given or described; nothing was classified.
+    unknown: The arm could not be read or there were fewer than two samples; nothing was classified.
+    hand_geometry_unknown: The jaw span (`span_m`) or fingertip reach (`finger.reach_m`) is in neither the `hand` input nor robot.describe_gripper, or the surface height in neither `surface_z` nor robot.describe_workspace; `reason` names the missing field and nothing was classified.
   canonical_scripts:
     - classify_failure: scripts/classify_failure.py
   examples:
@@ -67,6 +68,10 @@ The skill reads a window of samples, each one
   `sample_interval_s` (0.05 s) apart, stamped with `target_position` (or the
   last history sample's target) and `commanded_closed` when given.
 
+`hand` (optional, robot.describe_gripper's shape: `span_m`, `width_fit`,
+`min_grasp_width_m`, `finger.reach_m`) gives the gripper; fields it leaves out
+come from robot.describe_gripper.
+
 The last `window` (16, upstream's) samples are classified. With only its own
 samples, after a blocking move, the window is a still arm: the jaw signals
 (never_gripped, slip-drop, held) work from one moment, but stall and
@@ -74,10 +79,12 @@ stuck_mid_air need the commanded target (`target_position`) and drop-by-opening,
 fumble and placed need a history that covers the step.
 
 Heights are over **table level**: `surface_z` (or
-`robot.describe_workspace().surface_z`) plus the fingertip reach from
-`robot.describe_gripper` (the tool-centre height with the fingertips on the
-table). The opening in metres is `gripper_fraction x span_m`; the closed stop is
-`width_fit.at_closed_m` (else `min_grasp_width_m`, else 0).
+`robot.describe_workspace().surface_z`) plus the fingertip reach
+(`finger.reach_m`) from the `hand` input or else `robot.describe_gripper` (the
+tool-centre height with the fingertips on the table). The opening in metres is
+`gripper_fraction x span_m` (`span_m` from the same place); the closed stop is
+`width_fit.at_closed_m` (else `min_grasp_width_m`, else 0). No robot's span or
+reach is assumed: when one is missing the exit is `hand_geometry_unknown`.
 
 ## The rules, in upstream's order
 

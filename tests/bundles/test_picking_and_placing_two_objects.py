@@ -121,6 +121,9 @@ class Arms:
                 "robot.close_gripper": close_gripper,
                 "robot.grasp_frame": {"rotation": ROT_A, "rotation_flipped": ROT_B},
                 "robot.solve_ik": solve_ik,
+                "robot.describe_gripper": lambda arm_id=0: {
+                    "finger": {"stated": True, "reach_m": 0.010}
+                },
                 "robot.get_observation": {
                     "arms": [{"joint_state": {"positions": [0.0] * 6}} for _ in (0, 1)]
                 },
@@ -473,3 +476,13 @@ def test_example_declares_every_route(script):
     example = json.loads((SKILL_DIR / "examples" / "canonical_subgraph.json").read_text())
     declared = set(example["exit"]["success_values"]) | {example["on_error"]}
     assert declared == {"both_placed", "one_placed", "none_placed", "unreachable"}
+
+
+def test_unknown_finger_reach_is_hand_geometry_unknown(script):
+    arms = Arms()
+    ctx = arms.ctx()
+    ctx._responses["robot.describe_gripper"] = lambda arm_id=0: {"finger": {"stated": False}}
+    out = script.run(ctx, object_a_obb=A, object_b_obb=B, place_a=PLACE_A, place_b=PLACE_B)
+    assert out["route"] == "hand_geometry_unknown"
+    assert "reach_m" in out["detail"]
+    assert not arms.targets(0) and not arms.targets(1)

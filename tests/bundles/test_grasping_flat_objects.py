@@ -494,3 +494,10 @@ def test_arm_id_is_passed_only_when_set(script):
     ctx = Arm().ctx()
     script.run(ctx, object_obb=slab(), arm_id=1)
     assert all(c.kwargs.get("arm_id") == 1 for c in ctx.calls if c.tool != "robot.get_observation")
+
+
+def test_unknown_tip_reach_is_hand_geometry_unknown(script):
+    ctx = FakeContext({"robot.describe_gripper": {"span_m": SPAN, "finger": {"stated": False}}})
+    out = script.run(ctx, object_obb=slab())
+    assert out["route"] == "hand_geometry_unknown"
+    assert "reach_m" in out["detail"]

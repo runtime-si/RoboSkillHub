@@ -53,6 +53,7 @@ gap:
   exit_conditions:
     grasped: The jaws closed across a wall with the gap above empty_margin (and above half the wall thickness when it is given) and at most wall_thickness + full_margin (max_wall when the thickness is unknown), and still did after the lift; the hand holds the rim. `lifted` says how far the hand rose (short when the container is heavy or fixed; `detail` says so).
     missed: At least one wall was tried down to the grasp height but every close read empty or too wide, the wall slipped out during the lift, or the descent stopped on the rim; the hand is open.
+    hand_geometry_unknown: Neither `tip_reach` nor robot.describe_gripper's stated `finger.reach_m` gives the fingertip reach past the tool centre; `detail` names the missing field. Nothing moved.
     unreachable: No wall could be tried - the container is too shallow or too narrow for the open hand, every grasp pose failed the IK preview, the hover was refused, or the jaws could not be turned across the wall; nothing was closed.
   canonical_scripts:
     - grasp_rim: scripts/grasp_rim.py
@@ -111,6 +112,10 @@ Pick an open container by one of its walls instead of its hollow body.
   `max_wall` (0.012 m), `yaw_tolerance_deg` (5), `roll_limits`
   (the last joint's range, default the YAM's +-120 deg), `reach_tolerance`
   (0.015 m), `descent_tolerance` (0.008 m), `check_reach` (true), `arm_id`.
+- `tip_reach` (from the robot): fingertips past the tool centre [m]. Unset, it
+  is robot.describe_gripper's `finger.reach_m` when `finger.stated`; with
+  neither the skill exits `hand_geometry_unknown` (no robot's value is assumed;
+  a YAM linear_4310's is 10.2 mm).
 
 ## Outputs
 
@@ -146,7 +151,7 @@ having moved it.
 - **`FULL_MARGIN = 0.006` m, `MAX_WALL = 0.012` m**: a choice; a close on a
   corner or a handle reads far wider.
 - **`DESCENT_TOLERANCE = 0.008` m**: a fingertip on the rim top stops the tool
-  centre 22 mm high (grip depth plus the 10 mm fingertip reach).
+  centre grip depth plus the fingertip reach high (22 mm on a YAM, 10 mm reach).
 - **`YAW_TOLERANCE_DEG = 5`, `REACH_TOLERANCE = 0.015` m**: no tighter than
   the connectors' own arrival bounds (servo 3 deg / 4 mm, a real YAM station
   0.04 rad / 12 mm per move).
