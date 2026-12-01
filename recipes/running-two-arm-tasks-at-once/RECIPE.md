@@ -35,7 +35,7 @@ recipe:
       note: skill_a on arm 0 (left) and skill_b on arm 1 (right), one thread each, every move through the shared clearance arbiter; route_a / route_b carry each skill's own exit.
     sequential:
       skill: running-two-skills-concurrently-on-two-arms
-      note: The same runner in its sequential mode (skill_a to its end, then skill_b; the mode is being added on the skill's branch) - neither arm moves while the other works, so a deadlock cannot recur.
+      note: The same runner in its sequential mode (skill_a to its end, then skill_b) - neither arm moves while the other works, so a deadlock cannot recur.
     pick_place_two:
       skill: picking-and-placing-two-objects
       note: Only when both tasks are pick-and-place of one object each (object boxes and place points known); it assigns objects to arms and staggers the motions itself.
@@ -103,7 +103,7 @@ pick-and-place, otherwise that branch ends in `abort` (`unreachable`).
 
 ## The concurrent runner
 
-Exits of `running-two-skills-concurrently-on-two-arms` (PR #246):
+Exits of `running-two-skills-concurrently-on-two-arms`:
 `both_succeeded`, `one_failed`, `both_failed`, `deadlock_timeout`, `refused`.
 The `sequential` node is the same runner with `mode: sequential`, given through
 its note, because recipe nodes carry no parameters. Its `threaded` mode needs a
