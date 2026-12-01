@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 196 skills, 4 policies, 2 recipes and 2 papers.
+36 tools, 197 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -123,6 +123,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`planning-brick-assembly-order`](#planning-brick-assembly-order) | plan | Orders the bricks of a stud-grid design for a robot that presses each one down from above. | any |
 | [`planning-held-object-motion`](#planning-held-object-motion) | plan | Plans the carry and engagement phases for an already-held rigid object. | any |
 | [`planning-time-optimal-dual-arm-motions-with-curobo`](#planning-time-optimal-dual-arm-motions-with-curobo) | plan | Plans both YAM arms at once as one 12-DoF cuRobo robot (inter-arm collision checked on the tools/yam-spheres model… | yam-bimanual |
+| [`pushing-to-a-target-region-with-residual-physics`](#pushing-to-a-target-region-with-residual-physics) | plan | Push a loose block lying on the table into a target region with a closed hand, one push at a time. | any |
 | [`rebuilding-a-fallen-domino-segment`](#rebuilding-a-fallen-domino-segment) | plan | Plans the rebuild of a fallen segment in a domino line, one tile at a time. | any |
 | [`routing-parts-to-sort-bins-by-id-and-colour`](#routing-parts-to-sort-bins-by-id-and-colour) | plan | Sorts parts dropped one at a time on a staging pad into bins. | any |
 | [`scheduling-tasks-across-two-arms-for-minimum-makespan`](#scheduling-tasks-across-two-arms-for-minimum-makespan) | plan | Assigns a list of tasks to two arms and times them for the shortest total time (makespan). | any, 2 arms |
@@ -1732,6 +1733,22 @@ Plans both YAM arms at once as one 12-DoF cuRobo robot (inter-arm collision chec
   - `planned`: A collision-free 12-DoF trajectory was found and timed; `tracks` hold it at `hz` (default 30).
   - `no_path`: cuRobo found no feasible trajectory, or the goal itself collides (`detail` says which).
   - `start_in_collision`: The start overlaps on the sphere model (arm-arm or within an arm); `detail` lists the link pairs.
+
+### pushing-to-a-target-region-with-residual-physics
+
+plan · robots: any · tasks: pick-place · MIT · v0.1.0 · [`SKILL.md`](skills/pushing-to-a-target-region-with-residual-physics/SKILL.md) · [upstream](https://github.com/elpis-lab/ActivePusher/blob/2ea717b2d10e/models/physics.py)
+
+Push a loose block lying on the table into a target region with a closed hand, one push at a time - predict each candidate push (face, contact offset, travel) with ActivePusher's analytic quasi-static push model plus a residual fitted to the pushes this object has already received, take the push that lands nearest the region centre, observe the object, refit, repeat. Use to slide flat parts (dominoes, plates) into place instead of carrying them, or when a grasp is not available.
+
+- **In**: `region_center` Vec3, `region_half_extents` Vec3, `object_half_extents` Vec3
+- **Out**: `pushes` int, `error_m` float, `detail` string
+- **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`
+- **Scripts**: [`push_to_region`](skills/pushing-to-a-target-region-with-residual-physics/scripts/push_to_region.py)
+- **Exits**:
+  - `in_region`: The observed object centre lies within the region's half extents of its centre (possibly after 0 pushes).
+  - `max_pushes`: max_pushes pushes made and the centre is still outside the region.
+  - `lost_object`: The locate tool did not see the object, or it jumped more than 25 cm or fell 5 cm between two looks.
+  - `unreachable`: The hover or the descent behind the object was refused or ended more than 12 mm off; that push was not made.
 
 ### rebuilding-a-fallen-domino-segment
 
