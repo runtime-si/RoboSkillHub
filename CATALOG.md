@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-34 tools, 187 skills, 4 policies, 1 recipe and 2 papers.
+34 tools, 188 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -108,6 +108,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`computing-stable-placements`](#computing-stable-placements) | plan | Enumerates the stable resting faces of a rigid object. | any |
 | [`executing-keypoint-motion`](#executing-keypoint-motion) | plan | Plans and executes a one-step manipulation from a language instruction with MOKA's mark-based visual prompting. | any |
 | [`finding-the-longest-domino-chain`](#finding-the-longest-domino-chain) | plan | Finds the longest chain of matching dominoes a hand can lay from a start value. | any |
+| [`generating-jerk-limited-trajectories-to-a-release-state`](#generating-jerk-limited-trajectories-to-a-release-state) | plan | Plan a time-optimal, jerk-limited joint trajectory (Ruckig) from the arm's current joints to a target state. | any |
 | [`inserting-pauses-to-resolve-two-arm-conflicts`](#inserting-pauses-to-resolve-two-arm-conflicts) | plan | Makes two timed arm trajectories safe to run together without changing either path. | yam, 2 arms |
 | [`ordering-pick-and-place-tasks-for-shortest-travel`](#ordering-pick-and-place-tasks-for-shortest-travel) | plan | Orders pick-and-place pairs for the least total travel time (start -&gt; pick_1 -&gt; place_1 -&gt; pick_2 -&gt; ...). | any |
 | [`parsing-ldraw-build-instructions`](#parsing-ldraw-build-instructions) | plan | Reads an LDraw .ldr / .mpd build file. | any |
@@ -1497,6 +1498,21 @@ Finds the longest chain of matching dominoes a hand can lay from a start value -
   - `no_chain`: The hand is empty or no tile holds the start value; `leftover` is the hand.
   - `no_room`: The chain was found but tile `placed_count` has no placement inside the table (less `edge_margin`) and clear of `footprints` and the tiles before it, straight or round a corner; the first `placed_count` tiles are placed and `new_end` is the end they leave.
   - `invalid_input`: A tile outside 0..max_pip or with not two values, a tile twice, an unknown objective, a start value outside 0..max_pip, a start direction with no length in the table plane, or a footprint without an axis (also the route of a raised error).
+
+### generating-jerk-limited-trajectories-to-a-release-state
+
+plan · robots: any · tasks: pick-place, toss · MIT · v0.1.0 · [`SKILL.md`](skills/generating-jerk-limited-trajectories-to-a-release-state/SKILL.md) · [upstream](https://github.com/pantor/ruckig/tree/4b30fdc)
+
+Plan a time-optimal, jerk-limited joint trajectory (Ruckig) from the arm's current joints to a target state - a position, and optionally the velocity and acceleration to arrive with, such as the release state of a toss - under per-joint velocity, acceleration and jerk caps, sampled at the control period as a waypoint trajectory and as joint-stream tracks, optionally executed. Use when a joint move must be fast but smooth, or must reach a joint state while still moving.
+
+- **In**: `target_joints` JointState
+- **Out**: `duration_s` float, `waypoints` int, `trajectory` Trajectory, `detail` string
+- **Calls**: connector `robot.execute_trajectory`, `robot.get_observation`
+- **Scripts**: [`jerk_limited_trajectory`](skills/generating-jerk-limited-trajectories-to-a-release-state/scripts/jerk_limited_trajectory.py)
+- **Exits**:
+  - `planned`: Ruckig found the trajectory; trajectory (waypoints at control_dt) and tracks ({arm_id - positions per control step}, the form robot.stream_dual takes) are set; nothing moved.
+  - `executed`: As planned, and the trajectory was run with robot.execute_trajectory (waypoint_dt_s = control_dt).
+  - `not_feasible`: A target velocity is over its joint's cap, the inputs are inconsistent, or Ruckig returned an error; detail says which. Nothing moved.
 
 ### inserting-pauses-to-resolve-two-arm-conflicts
 

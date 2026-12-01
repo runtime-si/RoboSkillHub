@@ -1,0 +1,15 @@
+{
+  "skill": "generating-jerk-limited-trajectories-to-a-release-state",
+  "inputs": {"target_joints": "JointState"},
+  "outputs": {"duration_s": {"$ref": "plan.duration_s"}, "trajectory": {"$ref": "plan.trajectory"}},
+  "nodes": {
+    "plan": {
+      "type": "script",
+      "script": "scripts/jerk_limited_trajectory.py",
+      "inputs": {"target_joints": {"$ref": "in.target_joints"}, "speed_fraction": 0.25, "execute": true}
+    }
+  },
+  "edges": [["START", "plan"], ["plan", "END"]],
+  "exit": {"router_field": "route", "success_values": ["planned", "executed", "not_feasible"]},
+  "on_error": "not_feasible"
+}
