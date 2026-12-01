@@ -31,7 +31,9 @@ def test_estimate_mouth_finds_the_hole_off_the_prior(square, off):
     true = np.array([0.1 + off[0], -0.2 + off[1]])
     P = face_cloud(true, 0.0091, square)
     r = gi.hole_radius_for_map(0.0182, "square" if square else "round")
-    got = gi.estimate_mouth(P, np.zeros(len(P), bool), np.array([0.1, -0.2, FACE_Z]), FACE_Z, r, 0.012)
+    got = gi.estimate_mouth(
+        P, np.zeros(len(P), bool), np.array([0.1, -0.2, FACE_Z]), FACE_Z, r, 0.012
+    )
     assert got is not None
     assert np.linalg.norm(got[0][:2] - true) < 0.001
 
@@ -41,7 +43,10 @@ def test_estimate_mouth_without_a_hole_is_none():
     X, Y = np.meshgrid(xs, xs)
     P = np.stack([X.ravel(), Y.ravel(), np.full(X.size, FACE_Z)], 1)
     r = gi.hole_radius_for_map(0.0182, "square")
-    assert gi.estimate_mouth(P, np.zeros(len(P), bool), np.array([0, 0, FACE_Z]), FACE_Z, r, 0.012) is None
+    assert (
+        gi.estimate_mouth(P, np.zeros(len(P), bool), np.array([0, 0, FACE_Z]), FACE_Z, r, 0.012)
+        is None
+    )
 
 
 def test_gate_states():
@@ -66,15 +71,29 @@ def test_square_radius_puts_the_ring_past_the_corners():
     assert 1.25 * r > 0.0091 * np.sqrt(2) and 0.75 * r < 0.0091
 
 
-HELD = json.dumps({"arm": "left", "T_TCP_object": {"position": {"x": 0, "y": 0, "z": 0.05},
-                   "rotation": {"w": 1, "x": 0, "y": 0, "z": 0}}, "tip_offset_m": 0.08})
+HELD = json.dumps(
+    {
+        "arm": "left",
+        "T_TCP_object": {
+            "position": {"x": 0, "y": 0, "z": 0.05},
+            "rotation": {"w": 0, "x": 1, "y": 0, "z": 0},
+        },
+        "tip_offset_m": 0.08,
+    }
+)  # tip 80 mm down the tool z
 DOWN = {"w": 0.0, "x": 1.0, "y": 0.0, "z": 0.0}  # z down
 
 
 def hole(xy=(0.1, -0.2), axis_down=True):
     rot = DOWN if axis_down else {"w": 1, "x": 0, "y": 0, "z": 0}
-    return json.dumps({"T_world_mouth": {"position": {"x": xy[0], "y": xy[1], "z": FACE_Z}, "rotation": rot},
-                       "diameter_m": 0.0182, "depth_m": 0.03, "shape": "square"})
+    return json.dumps(
+        {
+            "T_world_mouth": {"position": {"x": xy[0], "y": xy[1], "z": FACE_Z}, "rotation": rot},
+            "diameter_m": 0.0182,
+            "depth_m": 0.03,
+            "shape": "square",
+        }
+    )
 
 
 class Arm:
@@ -98,7 +117,7 @@ def ctx_for(arm, observation, push_route="inserted", extra=None):
         "robot.open_gripper": {"ok": True},
     }
     tools.update(extra or {})
-    return FakeContext(tools=tools)
+    return FakeContext(tools)
 
 
 def test_unreachable_when_axis_not_down():
@@ -122,9 +141,13 @@ def _with_fake_perception(monkeypatch, seq):
         return None if v is None else (np.array([v[0], v[1], FACE_Z]), 1.0)
 
     monkeypatch.setattr(gi, "estimate_mouth", fake)
-    view = {"name": "left_wrist", "rgb": np.zeros((2, 2, 3)), "depth": np.full((2, 2), 0.3),
-            "intrinsics": [[100, 0, 1], [0, 100, 1], [0, 0, 1]],
-            "pose": {"position": {"x": 0, "y": 0, "z": 0.5}, "rotation": DOWN}}
+    view = {
+        "name": "left_wrist",
+        "rgb": np.zeros((2, 2, 3)),
+        "depth": np.full((2, 2), 0.3),
+        "intrinsics": [[100, 0, 1], [0, 100, 1], [0, 0, 1]],
+        "pose": {"position": {"x": 0, "y": 0, "z": 0.5}, "rotation": DOWN},
+    }
     return {"cameras": [view]}
 
 
@@ -137,8 +160,13 @@ def _fake_push(monkeypatch, depth_by_call):
             d = next(calls)
             c = np.array([hole_centre[k] for k in "xyz"])
             tip = c + np.array([0, 0, -1.0]) * d
-            ctx.tool("robot.go_to_pose", pose={"position": dict(zip("xyz", tip + [0, 0, 0.08], strict=True)),
-                                               "rotation": DOWN})
+            ctx.tool(
+                "robot.go_to_pose",
+                pose={
+                    "position": dict(zip("xyz", tip + [0, 0, 0.08], strict=True)),
+                    "rotation": DOWN,
+                },
+            )
             return {"route": "inserted" if d > 0.004 else "stopped_short"}
 
     real = gi.sibling
@@ -192,6 +220,8 @@ def test_blocked_above_seat(monkeypatch):
 def test_refused_move_is_unreachable(monkeypatch):
     arm = Arm()
     obs = _with_fake_perception(monkeypatch, [(0.1, -0.2)] * 20)
-    ctx = ctx_for(arm, obs, extra={"robot.go_to_pose": {"outcome": "unreachable", "reached": False}})
+    ctx = ctx_for(
+        arm, obs, extra={"robot.go_to_pose": {"outcome": "unreachable", "reached": False}}
+    )
     out = gi.run(ctx, HELD, hole())
     assert out["route"] in ("target_lost", "unreachable")

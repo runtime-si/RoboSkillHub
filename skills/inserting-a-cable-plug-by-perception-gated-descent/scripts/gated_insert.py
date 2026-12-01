@@ -61,6 +61,9 @@ MAX_REALIGN = 3
 MIN_SCORE = 0.25
 """Least hole score (ring face fraction - disc face fraction) for a hole: locate_lattice's match_score."""
 
+PLATEAU = 0.05
+"""Score margin under the best that still counts as the hole's plateau in estimate_mouth."""
+
 ENTER_DEPTH = 0.004
 """How far past the mouth the tip must get to count as entered [m] (inserting-a-held-peg-top-down)."""
 
@@ -141,8 +144,10 @@ def estimate_mouth(
     cell: float = 0.001,
 ) -> tuple[np.ndarray, float] | None:
     """The hole centre nearest the best score within ``search`` of ``prior`` (world xy at the face height),
-    and its score; None when nothing scores ``min_score``. Sub-cell: score-weighted centroid of the 3 x 3
-    cells round the peak."""
+    and its score; None when nothing scores ``min_score``. Sub-cell: centroid of the cells within
+    ``PLATEAU`` of the best score and within the disc radius of the peak (a round hole's score is flat over
+    the offsets that keep the disc inside the hole and the ring outside it, so the first peak cell sits on
+    the plateau's edge)."""
     span = search + 1.25 * radius + 0.006
     lo = prior[:2] - span
     n = int(math.ceil(2 * span / cell)) + 1
@@ -156,10 +161,8 @@ def estimate_mouth(
     best = float(s[i, j])
     if not np.isfinite(best) or best < min_score:
         return None
-    i0, i1, j0, j1 = max(0, i - 1), min(n, i + 2), max(0, j - 1), min(n, j + 2)
-    w = np.clip(np.nan_to_num(s[i0:i1, j0:j1], neginf=0.0), 0.0, None)
-    c = centre[i0:i1, j0:j1].reshape(-1, 2)
-    xy = (w.reshape(-1, 1) * c).sum(0) / max(float(w.sum()), 1e-9)
+    top = (s >= best - PLATEAU) & (np.linalg.norm(centre - centre[i, j], axis=-1) <= 0.75 * radius)
+    xy = centre[top].mean(axis=0)
     return np.array([xy[0], xy[1], face_z]), best
 
 
@@ -288,7 +291,9 @@ def run(
 
     def observe(around: np.ndarray) -> np.ndarray | None:
         try:
-            views = sibling("views")._views(ctx.tool("robot.get_observation"), [camera] if camera else None)
+            views = sibling("views")._views(
+                ctx.tool("robot.get_observation"), [camera] if camera else None
+            )
         except Exception as exc:
             logger.info("gated insert: no observation (%s)", exc)
             return None
@@ -311,7 +316,9 @@ def run(
                 img = np.asarray(rgb)
                 if img.shape[:2] == d.shape:
                     dark = img[mask].reshape(len(pts), -1).max(axis=-1) < 60
-            got = estimate_mouth(pts, dark, around, float(prior[2]), radius, search_radius, min_score)
+            got = estimate_mouth(
+                pts, dark, around, float(prior[2]), radius, search_radius, min_score
+            )
             if got is not None:
                 return got[0]
         return None
@@ -346,7 +353,9 @@ def run(
         h, misses = float(standoff), 0
         while h - float(gate_step) >= float(blind_height) - 1e-9:
             if move(hand_for_tip(locked - axis * (h - float(gate_step)))):
-                return finish("unreachable", f"gated step to {(h - gate_step) * 1e3:.0f} mm refused")
+                return finish(
+                    "unreachable", f"gated step to {(h - gate_step) * 1e3:.0f} mm refused"
+                )
             tip = tip_now()
             if tip is None:
                 return finish("unreachable", "the hand's pose could not be read")
@@ -419,7 +428,9 @@ def run(
             )
         again = look_and_lock(locked)
         if again is None:
-            return finish("target_lost", "blocked at the mouth, and the re-look found no stable hole")
+            return finish(
+                "target_lost", "blocked at the mouth, and the re-look found no stable hole"
+            )
         locked = again
         out["locked"] = _vec(locked)
 
