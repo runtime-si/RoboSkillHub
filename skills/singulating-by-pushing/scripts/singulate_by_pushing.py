@@ -25,10 +25,6 @@ from gap import NodeContext
 
 logger = logging.getLogger(__name__)
 
-OPENING = 0.094
-"""Jaw opening [m] when robot.describe_gripper states none: the YAM linear_4310's
-measured 94 mm span (a real station's describe_gripper)."""
-
 FINGER_THICKNESS = 0.010
 """One fingertip's depth along the closing axis [m] when describe_gripper states
 none (the linear_4310 reports pad_thickness 0, unmeasured). An estimate of the
@@ -437,17 +433,24 @@ def _hand(
     finger_thickness: float,
     finger_width: float,
     hand_radius: float,
+    given: dict[str, Any] | None = None,
 ) -> dict:
-    try:
-        g = ctx.tool("robot.describe_gripper") or {}
-    except Exception as exc:  # the fallbacks below are the YAM's
-        logger.info("singulating: no gripper description (%s)", exc)
-        g = {}
+    """The hand's opening (None when neither the caller nor the robot states one), fingertip
+    thickness, width and radius [m]."""
+    g: dict[str, Any] = dict(given or {})
+    if not g:
+        try:
+            g = ctx.tool("robot.describe_gripper") or {}
+        except Exception as exc:  # an unknown opening is routed as hand_geometry_unknown
+            logger.info("singulating: no gripper description (%s)", exc)
+            g = {}
+    g = g if isinstance(g, dict) else {}
     fit = g.get("width_fit") or {}
     finger = g.get("finger") or {}
     stated = float(finger.get("pad_thickness_m") or 0.0) if finger.get("stated") else 0.0
+    span = opening or fit.get("at_open_m") or g.get("span_m")
     return {
-        "opening": float(opening or fit.get("at_open_m") or g.get("span_m") or OPENING),
+        "opening": float(span) if span and float(span) > 0.0 else None,
         "thickness": float(finger_thickness or stated or FINGER_THICKNESS),
         "width": float(finger_width),
         "radius": float(hand_radius),
@@ -471,8 +474,24 @@ def run(
     hover_clearance: float = HOVER_CLEARANCE,
     reach_tolerance: float = REACH_TOLERANCE,
     workspace: dict[str, float] | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
-    hand = _hand(ctx, opening, finger_thickness, finger_width, hand_radius)
+    hand = _hand(ctx, opening, finger_thickness, finger_width, hand_radius, hand)
+    if hand["opening"] is None:
+        return {
+            "route": "hand_geometry_unknown",
+            "detail": "span_m (the jaw opening) unknown: pass opening or `hand`, or serve "
+            "robot.describe_gripper with span_m / width_fit.at_open_m",
+            "pushes": 0,
+            "gap_before": 0.0,
+            "gap_after": 0.0,
+            "clearance_before": 0.0,
+            "clearance_after": 0.0,
+            "fits_before": False,
+            "fits_after": False,
+            "required_gap": 0.0,
+            "expected_target_obb": target_obb,
+        }
     target = footprint(target_obb)
     centre3 = _centre(target_obb)
     centre = centre3[:2].copy()

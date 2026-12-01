@@ -38,7 +38,8 @@ gap:
   required_inputs: {}
   # Optional inputs: mask (Mask, the target), camera (string), support_z (float), finger_thickness,
   # finger_width, tip_thickness, max_width, voxel, min_part_height, min_insertion (float, m),
-  # rotations, per_piece, max_pieces, arm_id (int), unknown_is_obstacle, frame (bool). Wired from
+  # tip_reach (float, m), rotations, per_piece, max_pieces, arm_id (int), unknown_is_obstacle, frame (bool),
+  # hand (describe_gripper's shape; the robot's geometry when not given). Wired from
   # a script node in the same graph (gap has no type for them): piece_masks (list of Mask),
   # camera_frame (CameraFrame), ignore_mask (Mask), roi ({x_min, x_max, y_min, y_max}).
   produces_outputs:
@@ -59,6 +60,7 @@ gap:
     proposed: At least one grasp fits (the target's, or any part's without a target mask); `grasps` are best first, and the best one's position, close_heading_deg, jaw_width_m, tip_z / tool_z and grasp_pose (robot.grasp_frame's rotation at the tool centre) are flattened. Nothing moved.
     too_crowded: Parts were seen but no fingertip footprint fits beside any of them down to half their height, or every fit has another part between the jaws; `pieces` says why per part. Spread or singulate them (singulating-by-pushing), then call again.
     nothing_graspable: No part stands out of the support (too thin for the depth noise, or none in view), every part is wider than the hand or offers the plates only corners, the target mask covers no depth, or the frame has too few depth pixels; `reason` says which.
+    hand_geometry_unknown: Neither `tip_reach` / `max_width` / `hand` nor robot.describe_gripper gives the fingertip reach past the tool centre (`finger.reach_m`, used when `finger.stated`) or the widest opening (`max_grasp_width_m`, else `span_m`); `detail` names the missing field. Nothing was read or moved.
   canonical_scripts:
     - propose_cluster_grasps: scripts/propose_cluster_grasps.py
   examples:
@@ -104,7 +106,8 @@ Princeton/MIT Amazon Robotics Challenge 2017 baseline (arc-robot-vision's
    - no other part (over 4 mm^2 of it) between the open jaws;
    - **approach clearance**: under the finger body (`finger_thickness` x
      `finger_width`, grown 1 mm), the 90th percentile height stays under the
-     fingertip plus its reach (10.2 mm), so a tall neighbour cannot meet the
+     fingertip plus its reach (the hand's `finger.reach_m`; 10.2 mm on a
+     YAM linear_4310), so a tall neighbour cannot meet the
      body while a low one may pass under it;
    - **edge contact**: on each side the part's outermost 1 mm (at least two
      cells) must span 4 mm across the jaw - an edge within 14 degrees of the
@@ -178,8 +181,11 @@ on the next brick.
   (singulating-by-pushing's FIT_MARGIN), `CLEARANCE_WINDOW = 6 mm`,
   `WEIGHTS = (0.35, 0.35, 0.15, 0.15)`, `MAX_CENTRES = 9`**: chosen here, not tuned on
   a robot.
-- **`TIP_REACH = 10.2 mm`, `MAX_GRASP_WIDTH = 86 mm`**: a real YAM station's
-  describe_gripper (used only when it states none).
+- **Fingertip reach and widest opening** come from the robot: `tip_reach` /
+  `max_width` / `hand` when given, else robot.describe_gripper's
+  `finger.reach_m` (when `finger.stated`) and `max_grasp_width_m` (else
+  `span_m`); with neither the skill exits `hand_geometry_unknown`. A real YAM
+  station states 10.2 mm and 86 mm (its 94 mm span less 8 mm), for example.
 
 ## Measured
 

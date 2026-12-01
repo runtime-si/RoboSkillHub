@@ -21,6 +21,6 @@
     }
   },
   "edges": [["START", "propose"], ["propose", "END"]],
-  "exit": {"router_field": "route", "success_values": ["proposed", "too_crowded"]},
+  "exit": {"router_field": "route", "success_values": ["proposed", "too_crowded", "hand_geometry_unknown"]},
   "on_error": "nothing_graspable"
 }

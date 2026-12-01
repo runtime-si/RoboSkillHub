@@ -36,7 +36,6 @@ from .contract import ObjectObservation, result
 from .domino import domino_state
 from .frames import T_to_pose, inv_T, make_T, rot_z, rotation_angle
 from .grasp import (
-    LINEAR_4310,
     GraspCandidate,
     GraspLimits,
     GripperSpec,
@@ -81,8 +80,8 @@ class Workcell:
     table_z: float
     T_frame_base: np.ndarray
     ik: IkSolver
+    gripper: GripperSpec
     q_current: np.ndarray | None = None
-    gripper: GripperSpec = LINEAR_4310
     limits: GraspLimits = field(default_factory=GraspLimits)
     gripper_id: str = "yam/linear_4310"
     staging_xy: list[tuple[float, float]] = field(default_factory=list)

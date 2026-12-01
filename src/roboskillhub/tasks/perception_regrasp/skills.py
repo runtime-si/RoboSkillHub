@@ -21,7 +21,7 @@ from . import _hub
 from .contract import ObjectObservation, jsonable
 from .domino import domino_state
 from .frames import pose_to_T, rotation_angle
-from .grasp import propose_grasps
+from .grasp import GripperSpec, HandGeometryUnknown, propose_grasps
 from .held import HeldObject, check_held, estimate_from_observation
 from .kinematics import YamIk
 from .lego import snap_to_lattice
@@ -194,6 +194,7 @@ class ProposeGrasps:
             "neighbours": {"type": "array", "items": _OBS},
             "tilts_deg": {"type": "array", "items": _NUM},
             "max_candidates": {"type": "integer", "minimum": 1, "maximum": 200},
+            "gripper": {"type": "object"},
             "studs": {"type": "array"},
         },
     )
@@ -209,10 +210,14 @@ class ProposeGrasps:
                 nbrs.append(
                     (o.object_id, o.T_frame_object, spec_for(n.get("class"), n.get("geometry")))
                 )
+        try:
+            gripper = _gripper(ctx, request)
+        except HandGeometryUnknown as exc:
+            return _hand_unknown(self, ctx, request, exc)
         limits, floor_source = _station_grasp_limits(ctx, float(request["table_z"]))
         cands = propose_grasps(
             obs.object_id, obs.T_frame_object, spec, obs.frame_id, float(request["table_z"]),
-            neighbours=nbrs, tilts_deg=tuple(request.get("tilts_deg", (0.0,))), limits=limits,
+            gripper, neighbours=nbrs, tilts_deg=tuple(request.get("tilts_deg", (0.0,))), limits=limits,
         )  # fmt: skip
         n_ok = sum(c.feasible for c in cands)
         keep = [c.to_v1() for c in cands[: int(request.get("max_candidates", 20))]]
@@ -337,12 +342,35 @@ class EstimateHeldPose:
         )  # fmt: skip
 
 
-def _workcell(request: dict, frame_id: str) -> Workcell:
+def _gripper(ctx, request: dict) -> GripperSpec:
+    """The request's ``gripper`` (robot.describe_gripper's reply), else the station's
+    ``describe_gripper`` capability; raises HandGeometryUnknown naming what neither states."""
+    described = request.get("gripper")
+    if (
+        described is None
+        and ctx is not None
+        and "describe_gripper" in (getattr(ctx, "capabilities", None) or ())
+    ):
+        reply = ctx.invoke("describe_gripper", {})
+        described = (reply or {}).get("outputs", reply) if isinstance(reply, dict) else None
+    return GripperSpec.from_description(described or {})
+
+
+def _hand_unknown(skill, ctx, request: dict, exc: HandGeometryUnknown) -> dict:
+    return _result(
+        skill, ctx, "failed", phase="verify", failure_type="perception.hand_geometry_unknown",
+        evidence={"missing": exc.fields, "detail": str(exc)},
+        observations=[request["observation"]] if "observation" in request else [],
+    )  # fmt: skip
+
+
+def _workcell(request: dict, frame_id: str, gripper: GripperSpec) -> Workcell:
     return Workcell(
         frame_id=frame_id,
         table_z=float(request["table_z"]),
         T_frame_base=pose_to_T(request["T_W_base"], frame_id),
         ik=YamIk(),
+        gripper=gripper,
         staging_xy=[tuple(map(float, xy)) for xy in request.get("staging_xy", [])],
     )
 
@@ -353,6 +381,7 @@ _PLAN_PROPS = {
     "T_W_base": _POSE,
     "staging_xy": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2}},
     "max_path_evals": {"type": "integer", "minimum": 1, "maximum": 400},
+    "gripper": {"type": "object"},
     "allow_staging": {"type": "boolean"},
     "studs": {"type": "array"},
 }
@@ -372,12 +401,16 @@ class PlanReorientOrRegrasp:
         obs, spec, rej = _observation(self, ctx, request)
         if rej:
             return rej
+        try:
+            gripper = _gripper(ctx, request)
+        except HandGeometryUnknown as exc:
+            return _hand_unknown(self, ctx, request, exc)
         if spec.object_class == "domino":
             obs.attributes["domino"] = domino_state(
                 obs.T_frame_object, spec, table_z=float(request["table_z"])
             )
         r = plan_reorient_or_regrasp(
-            obs, spec, from_contract_frame(pose_to_T(request["goal_pose"], obs.frame_id), spec.object_class), _workcell(request, obs.frame_id),
+            obs, spec, from_contract_frame(pose_to_T(request["goal_pose"], obs.frame_id), spec.object_class), _workcell(request, obs.frame_id, gripper),
             now_s=_now(ctx), max_age_s=_max_age(ctx), allow_privileged=_privileged_ok(ctx),
             max_path_evals=min(int(request.get("max_path_evals", 120)), CONFIG["max_path_evals_cap"]),
             allow_staging=bool(request.get("allow_staging", True)),
@@ -446,7 +479,11 @@ class ReorientOrRegrasp:
         T_goal = from_contract_frame(
             pose_to_T(request["goal_pose"], obs.frame_id), spec.object_class
         )
-        wc = _workcell(request, obs.frame_id)
+        try:
+            gripper = _gripper(ctx, request)
+        except HandGeometryUnknown as exc:
+            return stop("failed", "observe", "perception.hand_geometry_unknown", str(exc), [])
+        wc = _workcell(request, obs.frame_id, gripper)
         budget = min(int(request.get("max_path_evals", 120)), CONFIG["max_path_evals_cap"])
         plan = plan_reorient_or_regrasp(
             obs, spec, T_goal, wc, now_s=ctx.now(), max_age_s=_max_age(ctx),

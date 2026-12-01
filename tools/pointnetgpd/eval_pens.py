@@ -29,6 +29,9 @@ if "gap_core" not in sys.modules:
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import tools as T  # noqa: E402
 
+YAM = {"max_opening": 0.094, "finger_length": 0.074, "palm_depth": 0.081}
+"""The YAM linear_4310 (i2rt blade fingers) these pens were captured with."""
+
 
 def segment(d):
     D, K, Tbc = d["depth_m"], d["K"], d["T_base_camera"]
@@ -74,7 +77,7 @@ def short_axis(pts, axis, table, g):
 
 
 def main(files):
-    g = T.YAM_LINEAR_4310
+    g = {**T.FINGER_DEFAULTS, **YAM}
     rows = []
     for f in files:
         d = np.load(f)
@@ -96,7 +99,7 @@ def main(files):
         row["short_axis_all"] = [s["valid"] for s in sa]
         row["short_axis_reasons"] = sa[0]["reasons"]
         for mode in ("geometry", "network"):
-            r = T.propose(pts, table_z=table, n=10, n_samples=60, score=mode, seed=0)
+            r = T.propose(pts, table_z=table, gripper=g, n=10, n_samples=60, score=mode, seed=0)
             row[f"pngpd_{mode}_n_valid"] = r["n_valid"]
             row[f"pngpd_{mode}_n_sampled"] = r["n_sampled"]
             row[f"pngpd_{mode}_top1"] = bool(r["grasps"])

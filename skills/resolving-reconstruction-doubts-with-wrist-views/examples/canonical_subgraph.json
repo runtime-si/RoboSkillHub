@@ -48,7 +48,7 @@
   "edges": [["START", "resolve"], ["resolve", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["measured", "inconsistent", "no_view"]
+    "success_values": ["measured", "inconsistent", "no_view", "hand_geometry_unknown"]
   },
   "on_error": "not_reachable"
 }

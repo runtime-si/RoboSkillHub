@@ -37,14 +37,6 @@ same as singulating-by-pushing's); robot.describe_gripper states `pad_thickness_
 FINGER_WIDTH = 0.020
 """Fingertip size across the jaw motion [m]; estimate, unmeasured. Upstream: 0.06 m."""
 
-TIP_REACH = 0.0102
-"""Fingertips past the tool centre [m] when describe_gripper states none (real YAM station
-measurement)."""
-
-MAX_GRASP_WIDTH = 0.086
-"""Widest opening a grasp may use [m] when describe_gripper states none (a real station's
-`max_grasp_width_m`: the 94 mm span less 8 mm)."""
-
 ROTATIONS = 8
 """Jaw headings over 180 degrees (upstream: 0 to 157.5 in 22.5 degree steps)."""
 
@@ -155,6 +147,34 @@ class Output(TypedDict):
     support_z: float
     noise_m: float
     voxel_m: float
+    detail: str
+
+
+def _empty_output() -> Output:
+    """The no-grasp reply (route nothing_graspable)."""
+    return {
+        "route": "nothing_graspable",
+        "reason": "",
+        "detail": "",
+        "grasps": [],
+        "position": None,
+        "close_heading_deg": 0.0,
+        "jaw_width_m": 0.0,
+        "object_width_m": 0.0,
+        "tip_z": 0.0,
+        "tool_z": 0.0,
+        "clearance_m": 0.0,
+        "score": 0.0,
+        "grasp_pose": None,
+        "rotation_flipped": None,
+        "pieces": [],
+        "n_pieces": 0,
+        "n_graspable": 0,
+        "fraction_graspable": 0.0,
+        "support_z": 0.0,
+        "noise_m": 0.0,
+        "voxel_m": 0.0,
+    }
 
 
 def _rot(q: dict[str, float]) -> np.ndarray:
@@ -604,6 +624,8 @@ def run(
     max_pieces: int = 60,
     frame: bool = True,
     arm_id: int = 0,
+    tip_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     """Ranked top-down parallel-jaw grasps on small parts in a tight cluster.
 
@@ -622,7 +644,11 @@ def run(
         finger_thickness, finger_width: Fingertip footprint [m] along and across the jaw
             motion (0 = FINGER_THICKNESS, FINGER_WIDTH: estimates). tip_thickness: the tip's
             thickness at its bottom when tapered (0 = finger_thickness).
-        max_width: Widest jaw opening [m] (0 = describe_gripper's max_grasp_width_m).
+        max_width: Widest jaw opening [m] (0 = `hand`'s, else robot.describe_gripper's
+            max_grasp_width_m, else its span_m).
+        tip_reach: Fingertips past the tool centre [m] (None = `hand`'s, else
+            robot.describe_gripper's finger.reach_m when finger.stated).
+        hand: The caller's gripper description (describe_gripper's shape), over the robot's.
         voxel: Heightmap cell [m] (0 = the camera's footprint per pixel, 0.5-2 mm).
         rotations: Jaw headings over 180 degrees (upstream 8).
         unknown_is_obstacle: Cells without depth count as obstacles under the fingers.
@@ -630,19 +656,38 @@ def run(
 
     Returns:
         ``route`` "proposed" (``grasps`` best first; the best's fields flattened),
-        "too_crowded" (parts seen, no finger fit beside them) or "nothing_graspable".
+        "too_crowded" (parts seen, no finger fit beside them), "nothing_graspable", or
+        "hand_geometry_unknown" (no fingertip reach or widest opening; ``detail`` names it).
     """
-    hand: dict[str, Any] = {}
     on_arm = {"arm_id": arm_id} if arm_id else {}
     try:
-        hand = ctx.tool("robot.describe_gripper", **on_arm) or {}
-    except Exception:  # noqa: BLE001 - the hand's numbers are optional
-        hand = {}
-    finger = hand.get("finger") or {}
-    reach = float(finger.get("reach_m") or TIP_REACH) if finger.get("stated", True) else TIP_REACH
-    widest = float(
-        max_width or hand.get("max_grasp_width_m") or hand.get("span_m") or MAX_GRASP_WIDTH
-    )
+        described = ctx.tool("robot.describe_gripper", **on_arm) or {}
+    except Exception:  # noqa: BLE001 - the caller's `hand` may still say enough
+        described = {}
+    given = dict(hand or {})
+    described = described if isinstance(described, dict) else {}
+    finger = {**(described.get("finger") or {}), **(given.get("finger") or {})}
+    if (given.get("finger") or {}).get("reach_m") is not None:
+        finger.setdefault("stated", True)
+    hand = {**described, **given}
+    reach = tip_reach
+    if reach is None and finger.get("stated", True) and finger.get("reach_m") is not None:
+        reach = float(finger["reach_m"])
+    widest = float(max_width or hand.get("max_grasp_width_m") or hand.get("span_m") or 0.0)
+    missing = [
+        name
+        for name, value in (("finger.reach_m", reach), ("max_grasp_width_m", widest or None))
+        if value is None or float(value) < 0.0
+    ]
+    if missing:
+        return {
+            **_empty_output(),
+            "route": "hand_geometry_unknown",
+            "reason": f"{', '.join(missing)} unknown: pass tip_reach / max_width or `hand`, or "
+            "serve robot.describe_gripper stating them",
+            "detail": f"{', '.join(missing)} unknown",
+        }
+    reach = float(reach)
     params = {
         "finger_thickness": float(finger_thickness or FINGER_THICKNESS),
         "finger_width": float(finger_width or FINGER_WIDTH),
@@ -684,28 +729,7 @@ def run(
         q = np.linalg.inv(t_wc) @ np.append(p, 1.0)
         return [float(k[0, 0] * q[0] / q[2] + k[0, 2]), float(k[1, 1] * q[1] / q[2] + k[1, 2])]
 
-    empty: Output = {
-        "route": "nothing_graspable",
-        "reason": "",
-        "grasps": [],
-        "position": None,
-        "close_heading_deg": 0.0,
-        "jaw_width_m": 0.0,
-        "object_width_m": 0.0,
-        "tip_z": 0.0,
-        "tool_z": 0.0,
-        "clearance_m": 0.0,
-        "score": 0.0,
-        "grasp_pose": None,
-        "rotation_flipped": None,
-        "pieces": [],
-        "n_pieces": 0,
-        "n_graspable": 0,
-        "fraction_graspable": 0.0,
-        "support_z": 0.0,
-        "noise_m": 0.0,
-        "voxel_m": 0.0,
-    }
+    empty = _empty_output()
     if target is not None and not (labels == 1).any():
         return {**empty, "reason": "the target mask covers no pixel with depth"}
     if len(pts) < 50:

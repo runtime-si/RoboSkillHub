@@ -53,9 +53,9 @@ camera as a few hundred points is still scored.
 
 | call | gives |
 | --- | --- |
-| `pointnetgpd.propose(points, table_z=z)` | up to `n` collision-free grasps, best first |
+| `pointnetgpd.propose(points, table_z=z, gripper=hand)` | up to `n` collision-free grasps, best first |
 | `... score="geometry"` | no torch: centred, deep, well-filled closing region |
-| `... gripper=robot.describe_gripper()` | the connector's opening (`max_open_width_m`) instead of the default |
+| `... gripper={...}` | **required**: the robot's hand, `max_opening` (or describe_gripper's `span_m`), `finger_length`, `palm_depth`; a missing field raises naming it |
 | `pointnetgpd.check(points, position, approach, closing_axis, table_z=z)` | `valid`, `reasons` (`collision`, `table`, `few_points`, `too_wide`) |
 
 Hand frame: x = approach, y = closing axis, z = minor axis; `position` is the
@@ -63,7 +63,7 @@ middle of the fingertip line (the tool centre is ~10 mm behind it on the
 linear_4310). For `robot.grasp_frame`, pass `close_heading_deg`; for a
 full-pose arm, `rotation` (columns = the three axes).
 
-## Gripper geometry (`YAM_LINEAR_4310` in tools.py)
+## Gripper geometry (example: a YAM linear_4310; pass your robot's)
 
 | key | value | from |
 | --- | --- | --- |

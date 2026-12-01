@@ -52,10 +52,10 @@ registered to it, `K`; optionally a target `mask` and the camera-to-world
 
 | call | gives |
 | --- | --- |
-| `grconvnet.propose(rgb, depth_m, K, mask=m)` | pixel grasps on the target: centre, angle, opening (px, m at its depth), quality |
+| `grconvnet.propose(rgb, depth_m, K, mask=m, gripper_width_max=span_m)` | pixel grasps on the target: centre, angle, opening (px, m at its depth), quality |
 | `... camera_pose=pose` | also world `position`, `close_heading_deg`, `obb`, support / top heights |
 | `... checkpoint="cornell-rgbd"` | the RGB-D Cornell network: thin parts seen in colour (a flat cable from the overhead camera) |
-| `... gripper_width_max=w` | drop openings over `w` m (default 0.094, the linear_4310's span) |
+| `... gripper_width_max=w` | drop openings over `w` m. **Required**: robot.describe_gripper's `span_m` (0.094 on a YAM linear_4310); absent, the call raises naming it |
 
 ```python
 cam = ctx.tool("robot.get_observation")["cameras"][0]

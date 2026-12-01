@@ -27,14 +27,16 @@ metadata:
     provenance:
       authors: [runtime-si]
 gap:
-  allowed_tools: []
+  requires: {connector: [robot.describe_gripper]}
+  allowed_tools: [robot.describe_gripper]
   required_inputs: {}
   # Inputs (not listed: gap has no list or open-dict type here, so they are wired from a
   # script node in the same graph): target_outline (piece at its slot, [[x, y], ...] board
   # metres), or piece_mask + metres_per_pixel + rotation_deg + slot_center (+ image_yaw_deg,
   # corners_px); neighbour_outlines (list of board polygons) or occupied_cells ([[col, row]])
   # + cell_size + board_origin (+ tab_reach); finger_width, finger_thickness,
-  # release_travel, min_clearance, max_opening, min_grip, allow_offset, top_k.
+  # release_travel, min_clearance, max_opening, min_grip, allow_offset, top_k, hand
+  # (describe_gripper's shape), arm_id.
   produces_outputs:
     closing_yaw_deg: float
     grip_width_m: float
@@ -44,6 +46,7 @@ gap:
     grip_found: A grip at the slot keeps both fingertip footprints (plus release travel) at least min_clearance (0.5 mm) from every placed neighbour; grip_point, closing_yaw_deg, grip_width_m and contacts are in board metres at the slot.
     only_offset_place: No grip is clear at the slot, but the piece can be set down offset_m away (up to 0.6 cell) clear of the neighbours with a clear grip there, then pushed into the slot (seating-a-piece-by-wiggle-search's offset-push); the grip is given at the offset pose.
     no_clear_grip: No grip clears at the slot and no offset placement clears (typically three or four sides already placed), or no grip spans the piece within the gripper's opening, or the input could not be used; the least-bad grip is still returned for a release-above-and-press strategy.
+    hand_geometry_unknown: Neither `max_opening` / `hand` nor robot.describe_gripper (`width_fit.at_open_m`, else `span_m`) gives the widest jaw opening; `detail` names the missing field. Nothing was computed.
   canonical_scripts:
     - select_grip: scripts/select_grip.py
   examples:
@@ -100,7 +103,10 @@ have to close diagonally, across a tab, or along the free row.
 - Gripper: `finger_width` (15.5 mm), `finger_thickness` (3.9 mm), measured on
   the YAM station model's linear_4310 blade meshes (the real tips are not
   measured); `release_travel`
-  (1 mm), `max_opening` (94 mm), `min_grip` (6 mm), `min_clearance` (0.5 mm).
+  (1 mm), `max_opening` (from the robot: unset, `hand`'s or
+  robot.describe_gripper's `width_fit.at_open_m`, else `span_m`, e.g. 94 mm
+  on a YAM linear_4310; with none the skill exits `hand_geometry_unknown`),
+  `min_grip` (6 mm), `min_clearance` (0.5 mm).
 - `allow_offset` (true), `top_k` (5).
 
 ## Outputs
@@ -197,7 +203,7 @@ three orders):
 Each constant in `scripts/select_grip.py` carries its source: `RES_M` 0.2 mm,
 `FINGER_WIDTH_M` 15.5 mm and `FINGER_THICKNESS_M` 3.9 mm (the station model's
 blade meshes), `RELEASE_TRAVEL_M` 1 mm,
-`MIN_CLEARANCE_M` 0.5 mm, `MAX_OPENING_M` 94 mm (linear_4310 width_fit),
+`MIN_CLEARANCE_M` 0.5 mm (the widest opening comes from the robot),
 `APPROACH_MARGIN_M` 3 mm, `MIN_GRIP_M` 6 mm, `ANGLE_STEP_DEG` 5,
 `OFFSET_STEP_M` 1 mm, `PAD_EDGE_M` 1 mm, `TAB_REACH` 0.33 (measured knob reach), the offset search
 (16 directions, 0.05-0.6 cell), `PLACE_CLEARANCE_M` 0.5 mm and the score

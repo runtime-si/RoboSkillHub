@@ -99,9 +99,6 @@ CHECKPOINTS: dict[str, dict[str, Any]] = {
 #: wall; both RGB-D checkpoints missed the cube (SKILL.md, "Measured").
 DEFAULT_CHECKPOINT = "jacquard-d"
 
-#: The YAM linear_4310's jaw span (94 mm, the station twin's gripper spec; the
-#: number skills/classifying-failure-from-proprioception uses).
-GRIPPER_WIDTH_MAX_M = 0.094
 #: Upstream's post-processing: width head x 150 px, smoothing sigmas (px of
 #: the network input), peak spacing and quality floor (detect_grasps).
 WIDTH_SCALE_PX = 150.0
@@ -771,7 +768,7 @@ def propose(
     mask: np.ndarray | None = None,
     camera_pose: Se3Pose | None = None,
     n: int = 10,
-    gripper_width_max: float = GRIPPER_WIDTH_MAX_M,
+    gripper_width_max: float | None = None,
     roi: list[float] | None = None,
     zoom: float = ZOOM,
     crop_px: float | None = None,
@@ -794,7 +791,8 @@ def propose(
             With it each grasp gets a world point, closing heading and box.
         n: Most grasps returned.
         gripper_width_max: The hand's opening (m); wider proposals are dropped
-            (counted in ``n_too_wide``). Default: the YAM linear_4310's 94 mm.
+            (counted in ``n_too_wide``). Required: robot.describe_gripper's
+            ``span_m`` (94 mm on a YAM linear_4310); no default.
         roi: ``[u0, v0, u1, v1]`` square-ified crop instead of the mask's.
         zoom: Network px per frame px (crop side = input size / zoom, grown
             to hold the whole mask). 1 = upstream's native-resolution crop.
@@ -829,6 +827,11 @@ def propose(
         raise ValueError(f"grconvnet.propose: object_fill must be in [0.05, 1], got {object_fill}")
     if not 0.1 <= float(zoom) <= 10.0:
         raise ValueError(f"grconvnet.propose: zoom must be in [0.1, 10], got {zoom}")
+    if gripper_width_max is None:
+        raise ValueError(
+            "grconvnet.propose: gripper_width_max is required (the hand's opening in m, "
+            "robot.describe_gripper's span_m)"
+        )
     if not float(gripper_width_max) > 0:
         raise ValueError(
             f"grconvnet.propose: gripper_width_max must be > 0, got {gripper_width_max}"

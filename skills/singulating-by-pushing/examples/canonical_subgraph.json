@@ -46,7 +46,8 @@
     "router_field": "route",
     "success_values": [
       "singulated",
-      "still_cluttered"
+      "still_cluttered",
+      "hand_geometry_unknown"
     ]
   },
   "on_error": "unreachable"

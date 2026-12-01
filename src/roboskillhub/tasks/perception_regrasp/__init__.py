@@ -13,10 +13,10 @@ from .consumers import bind_domino_target, bind_lego_mating, bind_target
 from .contract import SCHEMA_VERSION, ObjectObservation, Uncertainty, result
 from .domino import domino_state
 from .grasp import (
-    LINEAR_4310,
     GraspCandidate,
     GraspLimits,
     GripperSpec,
+    HandGeometryUnknown,
     propose_grasps,
     to_grasp_request,
 )
@@ -37,12 +37,12 @@ from .skills import CONFIG, SKILLS
 __all__ = [
     "CONFIG",
     "SKILLS",
-    "LINEAR_4310",
     "SCHEMA_VERSION",
     "CallableIk",
     "GraspCandidate",
     "GraspLimits",
     "GripperSpec",
+    "HandGeometryUnknown",
     "HeldObject",
     "MaskedObject",
     "ObjectObservation",

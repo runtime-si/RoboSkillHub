@@ -120,6 +120,7 @@ def _pick_chain(
             "params": {
                 "observation": "$last.observe_piece.outputs.first",
                 "table_z": "$input.table_z",
+                "gripper": "$input.gripper",
                 "max_candidates": 4,
             },
             "assign": {"tried": 0},

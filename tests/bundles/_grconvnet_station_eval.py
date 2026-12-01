@@ -160,7 +160,17 @@ def main():
             for obj, (scene, m) in ms.items():
                 rgb, depth, K, T = fr[scene]
                 kw = {"object_fill": val} if mode == "fill" else {"crop_px": val * size}
-                out = gc.propose(rgb, depth, K, mask=m, camera_pose=T, n=3, checkpoint=ckpt, **kw)
+                out = gc.propose(
+                    rgb,
+                    depth,
+                    K,
+                    mask=m,
+                    camera_pose=T,
+                    n=3,
+                    checkpoint=ckpt,
+                    gripper_width_max=0.094,
+                    **kw,
+                )
                 verdicts = [
                     C.judge(
                         gts[obj],
@@ -226,7 +236,9 @@ def main():
         tot, inf = [], []
         for _ in range(args.repeats):
             t0 = time.perf_counter()
-            out = gc.propose(rgb, depth, K, mask=ms["cube"][1], camera_pose=T, **kw)
+            out = gc.propose(
+                rgb, depth, K, mask=ms["cube"][1], camera_pose=T, gripper_width_max=0.094, **kw
+            )
             tot.append(time.perf_counter() - t0)
             inf.append(out["timing"]["infer_s"])
         latency[threads] = {

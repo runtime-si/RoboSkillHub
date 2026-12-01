@@ -19,6 +19,7 @@ import numpy as np
 
 from roboskillhub.runtime.task import validate
 from roboskillhub.tasks.perception_regrasp import (
+    GripperSpec,
     ObjectObservation,
     bind_domino_target,
     bind_lego_mating,
@@ -28,6 +29,9 @@ from roboskillhub.tasks.perception_regrasp import (
     propose_grasps,
 )
 from roboskillhub.tasks.perception_regrasp.frames import T_to_pose, make_T, pose_to_T, rot_z
+
+YAM_HAND = GripperSpec(max_opening_m=0.094, max_grasp_width_m=0.086, tip_reach_m=0.0102)
+"""A YAM linear_4310 as its robot.describe_gripper states it."""
 
 # A v1 Observation of a standing tile (synthetic numbers, contract object frame).
 DOMINO_OBS = {
@@ -66,7 +70,7 @@ def main() -> None:
     obs = ObjectObservation.from_v1(DOMINO_OBS)
     grasp = next(
         c
-        for c in propose_grasps(obs.object_id, obs.T_frame_object, spec, "world", 0.0)
+        for c in propose_grasps(obs.object_id, obs.T_frame_object, spec, "world", 0.0, YAM_HAND)
         if c.feasible
     )
     held = prior_from_grasp(grasp, spec, "yam_left", obs.timestamp_s, obs)
@@ -85,7 +89,7 @@ def main() -> None:
 
     brick = lego_brick((2, 4))
     T_brick = make_T(rot_z(0.3), [0.25, 0.08, brick.size_m[2] / 2])
-    bg = next(c for c in propose_grasps("b2", T_brick, brick, "world", 0.0) if c.feasible)
+    bg = next(c for c in propose_grasps("b2", T_brick, brick, "world", 0.0, YAM_HAND) if c.feasible)
     bheld = prior_from_grasp(bg, brick, "yam_left", 0.0)
     cell = {
         "x": PLACEMENT["stud_x"],
