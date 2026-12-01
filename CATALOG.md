@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 195 skills, 4 policies, 2 recipes and 2 papers.
+36 tools, 196 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -194,6 +194,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`refilling-a-domino-loading-rack`](#refilling-a-domino-loading-rack) | execute | Puts a standing domino back into an empty slot of a slotted loading rack, so… | any |
 | [`regrasping-a-brick-to-turn-studs-up`](#regrasping-a-brick-to-turn-studs-up) | execute | Tips a loose LEGO or DUPLO brick a quarter turn toward studs-up with a hand that only serves top-down poses. | any |
 | [`rotating-a-held-piece-within-wrist-limits`](#rotating-a-held-piece-within-wrist-limits) | execute | Turns a held flat part (a jigsaw piece) about the vertical by the angle its slot needs while the wrist's last joint… | any |
+| [`running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree`](#running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree) | execute | Runs one sequence of hub skills per arm at the same time under a behaviour-tree Parallel (py_trees semantics). | any, 2 arms |
 | [`running-two-skills-concurrently-on-two-arms`](#running-two-skills-concurrently-on-two-arms) | execute | Runs two hub skills at the same time, one per arm (threaded on a connector that moves both arms at once; on a server… | any, 2 arms |
 | [`searching-insertion-spiral`](#searching-insertion-spiral) | execute | Finds an opening the held part or the closed fingertips can enter by probing straight down over a hexagonal grid… | any |
 | [`searching-insertion-with-yaw-oscillation`](#searching-insertion-with-yaw-oscillation) | execute | Finds the rotation at which a held keyed or polygonal part drops into its socket. | any |
@@ -2865,6 +2866,23 @@ Turns a held flat part (a jigsaw piece) about the vertical by the angle its slot
   - `dropped`: After a held turn the gripper reads under 0.78 of its reading with the piece in the jaws (closed on nothing), so the piece fell during the turn; turned_deg says how far the hand had turned.
   - `piece_lost`: After a regrasp the jaws closed past half the given grip width (nothing in them).
   - `unreachable`: No plan fits the range, a regrasp was needed without grasp_z, the joints could not be read, joint 6 did not move the hand, or a move was refused.
+
+### running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree
+
+execute · robots: any, 2 arms · tasks: bimanual · Apache-2.0 · v0.1.1 · [`SKILL.md`](skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/SKILL.md) · [upstream](https://github.com/splintered-reality/py_trees/blob/devel/py_trees/composites.py)
+
+Runs one sequence of hub skills per arm at the same time under a behaviour-tree Parallel (py_trees semantics) - each branch's skills see a context whose robot.* calls are bound to that branch's arm_id, a step can hold a named shared region (staging area, handover point) as a mutex while it runs, and the Parallel ends when all branches succeed (policy all) or one does (policy one, the others are stopped at their next tool call), or fails as soon as one branch fails or waits too long for a region. Use when two arms each have their own chain of hub skills that should overlap in time and only meet in known shared zones; it predicts no clearance itself. The connector must keep a setpoint per arm (concurrent moves).
+
+- **In**: `branches` string
+- **Out**: `branch_routes` string, `branch_outputs` string, `first_done` int, `region_waits` int
+- **Calls**: connector `robot.close_gripper`, `robot.describe_robot`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`, `robot.move_to_joints`, `robot.open_gripper`
+- **Scripts**: [`run_bt`](skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/scripts/run_bt.py)
+- **Exits**:
+  - `all_succeeded`: Every branch ran all its steps and each step ended on one of its success exits (policy all).
+  - `one_succeeded`: One branch finished all its steps on success exits; the others were stopped at their next tool call (policy one).
+  - `branch_failed`: A step ended off its success exits or raised; the other branches were stopped at their next tool call.
+  - `region_timeout`: A step waited region_timeout seconds for a shared region another arm held; the other branches were stopped.
+  - `invalid`: Fewer than two branches, two on one arm, an empty branch, an unknown policy or a skill that is not in the hub; nothing moved.
 
 ### running-two-skills-concurrently-on-two-arms
 

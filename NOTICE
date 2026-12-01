@@ -933,3 +933,9 @@ in tools/embodied-r1/tools.py; the file's header lists the changes.
 SAMURAI (https://github.com/yangchris11/samurai at 76ba19598489,
 scripts/demo.py), Apache-2.0: adapted in tools/samurai/tools.py; the file's
 header lists the changes. The bundle installs SAMURAI's sam2 fork unmodified.
+
+skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/scripts/run_bt.py
+adapts the Parallel / Sequence tick semantics and ParallelPolicy of py_trees
+(https://github.com/splintered-reality/py_trees, py_trees/composites.py,
+py_trees/common.py), BSD-3-Clause, Copyright (c) 2020 Daniel Stonier; the
+license is skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/LICENSE.py_trees.
