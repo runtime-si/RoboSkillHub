@@ -42,8 +42,8 @@ logger = logging.getLogger(__name__)
 
 #: Default Gemini Robotics-ER model. Override per-call with ``model=`` or
 #: globally with the ``GAP_GEMINI_ER_MODEL`` env var. The Gemini API listed
-#: only the ER 2 models (this one and its streaming variant) on 2026-11-06;
-#: ER 1.5 was no longer offered.
+#: only the ER 2 models (this one and its streaming variant) on 2026-11-06 and
+#: again on 2026-11-30, on v1beta only; ER 1.5 was no longer offered.
 DEFAULT_MODEL = "gemini-robotics-er-2-preview"
 
 _DETECT_PROMPT = (
@@ -199,7 +199,8 @@ def _parse_points(text: str, *, width: int, height: int, query: str) -> list[Poi
 
 def _generate(tool_name: str, image: np.ndarray, prompt: str, model: str | None) -> str:
     genai, genai_types = _import_genai()
-    client = genai.Client()  # API key via GOOGLE_API_KEY / GEMINI_API_KEY
+    # The ER models are previews served on v1beta only; newer google-genai defaults to v1 (404).
+    client = genai.Client(http_options={"api_version": "v1beta"})
     image_part = genai_types.Part.from_bytes(
         data=_png_bytes(image),
         mime_type="image/png",
