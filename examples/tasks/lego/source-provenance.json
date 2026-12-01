@@ -4,7 +4,7 @@
     "repository": "https://github.com/runtime-si/RoboSkillHub",
     "revision": "d015358cb7881bc215ada1aec419c787a79b1f12",
     "path": "skills/pressing-a-brick-onto-studs/scripts/press_brick.py",
-    "sha256": "256076099325a1b5f4f1f9e43bc15ccbdb94feb69643c6be58f9d492f4dba6c8",
+    "sha256": "577594bd92feb89d0a062dbbce7847deb1c260b6a08caa26b25de9167909b696",
     "symbols": [
       "PRESETS",
       "FOOTPRINT_PLAY",
@@ -22,7 +22,7 @@
     "repository": "https://github.com/runtime-si/RoboSkillHub",
     "revision": "d015358cb7881bc215ada1aec419c787a79b1f12",
     "path": "skills/computing-brick-pose-from-stud-grid/scripts/brick_pose.py",
-    "sha256": "09623ac2a06b7c787883ba1fa5759b880062fb78d150c5ed9a290bd606a49264",
+    "sha256": "d29884c87eb6a82d7c54f1727612dc77958be3e8738164e2d5affc7062892538",
     "symbols": [
       "_brick_top_in_plate",
       "_footprint",

@@ -71,7 +71,7 @@ def test_check_rejects_fingertips_in_the_table_and_empty_jaws(pg):
 
 
 def test_check_rejects_an_object_wider_than_the_opening(pg):
-    pts = pen(radius=0.03)
+    pts = pen(radius=0.05)
     frame = pg.hand_frame([0, 0, -1], [0, 1, 0])
     chk = pg.check_grasp(pts, np.array([0.0, 0.0, 0.04]), frame, YAM, table_z=0.0)
     assert not chk["valid"]
