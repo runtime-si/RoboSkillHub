@@ -27,7 +27,9 @@ gap:
     object_half_extents: Vec3
   produces_outputs:
     pushes: int
+    final_xy_yaw: list
     error_m: float
+    history: list
     detail: string
   exit_conditions:
     in_region: The observed object centre lies within the region's half extents of its centre (possibly after 0 pushes).
@@ -85,5 +87,18 @@ what it learned about an object (friction, slip, the pusher's real contact point
 
 ## Twin numbers
 
-See the PR for the latest run (YAM station twin, cube / domino block / 50x30x20 mm block, three 10 cm targets,
-residual on vs physics only).
+YAM station twin, privileged OBB, a square region (20 mm half side) centred 10 cm away (-x, -y, diagonal), `max_pushes` 4, 5 seeds
+each (start pose +/-10 mm, +/-20 deg yaw); "warm" passes the residual runs' pushes of the same object from the
+other seeds (25-35 pushes, all three targets) as `history`.
+
+| object | physics only | residual | residual, warm |
+| --- | --- | --- | --- |
+| 30 mm cube | 15/15, 1.5 pushes, 14.6 mm | 15/15, 2.1 pushes, 14.4 mm | 11/15, 2.2 pushes, 22.5 mm |
+| 48x24x8 mm domino | 14/15, 2.0 pushes, 11.3 mm | 14/15, 2.3 pushes, 12.8 mm | 15/15, 2.2 pushes, 14.6 mm |
+
+(in region, mean pushes, mean final centre error.) The residual does not measurably help here: the per-push
+prediction error is ~20 mm at history 0, ~35 mm after one push of this call, ~20 mm after two, and ~30 mm on the
+first push of a warm call - the linear residual fitted to a few pushes (or to pushes towards other targets) does
+not predict better than the analytic model, whose own error is ~17 mm. The warm cube misses are all the diagonal
+target (2/5). Physics only (`use_residual: false`) is as good on these blocks; keep the residual for objects
+whose friction or contact differs systematically from the model, and pass `history` from the same push direction.

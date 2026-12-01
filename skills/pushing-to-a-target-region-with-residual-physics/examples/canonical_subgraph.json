@@ -6,8 +6,9 @@
     "object_half_extents": "Vec3"
   },
   "outputs": {
-
-    "error_m": {"$ref": "push.error_m"}
+    "final_xy_yaw": {"$ref": "push.final_xy_yaw"},
+    "error_m": {"$ref": "push.error_m"},
+    "history": {"$ref": "push.history"}
   },
   "nodes": {
     "push": {
