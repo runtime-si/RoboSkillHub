@@ -1741,7 +1741,7 @@ plan · robots: any · tasks: pick-place · MIT · v0.1.0 · [`SKILL.md`](skills
 Push a loose block lying on the table into a target region with a closed hand, one push at a time - predict each candidate push (face, contact offset, travel) with ActivePusher's analytic quasi-static push model plus a residual fitted to the pushes this object has already received, take the push that lands nearest the region centre, observe the object, refit, repeat. Use to slide flat parts (dominoes, plates) into place instead of carrying them, or when a grasp is not available.
 
 - **In**: `region_center` Vec3, `region_half_extents` Vec3, `object_half_extents` Vec3
-- **Out**: `pushes` int, `final_xy_yaw` Any, `error_m` float, `history` Any, `detail` string
+- **Out**: `pushes` int, `error_m` float, `detail` string
 - **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.grasp_frame`
 - **Scripts**: [`push_to_region`](skills/pushing-to-a-target-region-with-residual-physics/scripts/push_to_region.py)
 - **Exits**:
