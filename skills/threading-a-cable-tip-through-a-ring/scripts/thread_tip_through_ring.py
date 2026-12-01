@@ -57,10 +57,6 @@ PINCH_BELOW = 0.004
 (grasping-a-cable-lying-flat): the held cable runs that far over the
 fingertips."""
 
-TIP_REACH = 0.0102
-"""Closed fingertips past the tool centre along the approach [m] when
-robot.describe_gripper states none: the YAM linear_4310's measured value."""
-
 FINGER_CLEAR = 0.005
 """How far in front of the ring's wire the fingertips' front stops [m]. The real
 threading station let them 5 mm into the plane (RING_CLEAR -0.005, the tapered
@@ -279,6 +275,29 @@ def aim(
     return centre + shift, tip_off, exit_off, cross_off
 
 
+def hand_geometry(
+    ctx: NodeContext, hand: dict[str, Any] | None, on_arm: dict[str, Any]
+) -> tuple[dict[str, Any], float | None]:
+    """The caller's `hand` over robot.describe_gripper's description, and the closed
+    fingertips' reach under the tool centre [m] (None when neither states it)."""
+    given = dict(hand or {})
+    try:
+        described = ctx.tool("robot.describe_gripper", **on_arm)
+    except Exception as exc:  # the caller's hand may still say enough
+        logger.info("threading-a-cable-tip-through-a-ring: no gripper description (%s)", exc)
+        described = {}
+    described = described if isinstance(described, dict) else {}
+    finger_given = dict(given.get("finger") or {})
+    if given.get("tip_reach_m") is not None:
+        finger_given.setdefault("reach_m", given["tip_reach_m"])
+    if finger_given.get("reach_m") is not None:
+        finger_given.setdefault("stated", True)
+    finger = {**(described.get("finger") or {}), **finger_given}
+    merged = {**described, **given, "finger": finger}
+    reach = finger.get("reach_m") if finger.get("stated", True) else None
+    return merged, (float(reach) if reach is not None and float(reach) >= 0.0 else None)
+
+
 def run(
     ctx: NodeContext,
     ring_centre: dict[str, float],
@@ -304,6 +323,7 @@ def run(
     reach_tolerance: float = REACH_TOLERANCE,
     roll_limits: list[float] | None = None,
     arm_id: int = 0,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
     out: Output = {
@@ -387,12 +407,13 @@ def run(
         )
 
     # The held end in the hand: the tip, and where the cable leaves the fingers.
-    try:
-        hand = ctx.tool("robot.describe_gripper", **on_arm)
-    except Exception as exc:
-        logger.info("threading-a-cable-tip-through-a-ring: no gripper description (%s)", exc)
-        hand = {}
-    reach = float((hand.get("finger") or {}).get("reach_m") or TIP_REACH)
+    hand, reach = hand_geometry(ctx, hand, on_arm)
+    if reach is None:
+        return finish(
+            "hand_geometry_unknown",
+            "finger.reach_m (the closed fingertips' reach under the tool centre) is unknown: "
+            "pass `hand` or serve robot.describe_gripper with a stated finger reach",
+        )
     fit = hand.get("width_fit") or {}
     at_open = float(fit.get("at_open_m") or hand.get("span_m") or 0.0)
     at_closed = float(fit.get("at_closed_m") or 0.0)

@@ -36,7 +36,13 @@ BUNDLES = {
     ),
     "plugging-a-cable-end": (
         "plug_port",
-        ["cable.plan_support", "robot.grasp_frame", "robot.set_grip", "robot.wait_steps"],
+        [
+            "cable.plan_support",
+            "robot.grasp_frame",
+            "robot.set_grip",
+            "robot.wait_steps",
+            "robot.describe_gripper",
+        ],
     ),
 }
 
@@ -276,6 +282,18 @@ def test_seat_with_no_place_leg_touches_nothing(seat):
     assert ctx.calls == []
 
 
+def test_seat_needs_no_hand_geometry(seat):
+    """No grip width and no robot.describe_gripper: the seat never drives the jaws."""
+    rod = _straight_rod(0.48, 0.10, 0.30)
+    plan = json.dumps({"stages": [PLACE_LEG], "station": 1})
+    ctx = _seat_ctx(rod)
+    out = seat.run(ctx, plan=plan, scene=SCENE)
+    assert out["route"] == "done" and out["detail"] != "no place leg"
+    assert ctx.call_count("robot.execute_trajectory") == 1
+    assert ctx.call_count("robot.describe_gripper") == 0
+    assert ctx.call_count("robot.set_grip") == 0
+
+
 # ---------------------------------------------------------------------------
 # anchoring-a-free-end
 # ---------------------------------------------------------------------------
@@ -496,7 +514,7 @@ def test_plug_treats_an_unreachable_mouth_as_a_failed_plug(plug):
         return {"ok": True}
 
     ctx = _plug_ctx(support=_support_plan(), go_to_pose=_refuse_low)
-    out = plug.run(ctx, scene=PLUG_SCENE, prior=json.dumps(ROD))
+    out = plug.run(ctx, scene=PLUG_SCENE, prior=json.dumps(ROD), grip_open_m=0.05)
 
     assert out["exit"] == "unplugged"
     assert out["detail"] == "the port mouth was unreachable"
@@ -511,8 +529,28 @@ def test_plug_ignores_blocks_below_the_area_floor(plug):
     assert out == {"exit": "unplugged", "detail": "no block in view", "port": "null"}
 
     ctx = _plug_ctx(support=_support_plan(), blocks=((0, 40, 0, 40),))
-    out = plug.run(ctx, scene=PLUG_SCENE, prior=json.dumps(ROD), block_min_px=1000)
+    out = plug.run(
+        ctx, scene=PLUG_SCENE, prior=json.dumps(ROD), block_min_px=1000, grip_open_m=0.05
+    )
     assert out["exit"] == "plugged"
+
+
+def test_plug_opens_to_half_the_described_span(plug):
+    ctx = _plug_ctx(support=_support_plan())
+    ctx._responses["robot.describe_gripper"] = {"span_m": 0.08}
+    out = plug.run(ctx, scene=PLUG_SCENE, prior=json.dumps(ROD))
+    assert out["exit"] == "plugged"
+    assert ctx.calls_to("robot.describe_gripper")[0].kwargs == {"arm_id": 1}
+    assert ctx.calls_to("robot.set_grip")[0].kwargs == {"width_m": 0.04, "arm_id": 1}
+
+
+def test_plug_with_no_opening_routes_hand_geometry_unknown(plug):
+    ctx = _plug_ctx(support=_support_plan())
+    ctx._responses["robot.describe_gripper"] = {"finger": {"reach_m": 0.01}}
+    out = plug.run(ctx, scene=PLUG_SCENE, prior=json.dumps(ROD))
+    assert out["exit"] == "hand_geometry_unknown" and "span_m" in out["detail"]
+    assert ctx.call_count("robot.go_to_pose") == 0
+    assert ctx.call_count("robot.set_grip") == 0
 
 
 # ---------------------------------------------------------------------------

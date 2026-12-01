@@ -105,7 +105,8 @@ Parameters with the weave bench's numbers as defaults: `seat_fraction` (0.047),
 required side), `seat_half_y` (0.035 m along the station line), `camera`
 (`"cable"`), `rod_query` (`"thin white cable"`), `curve_nodes` (42). Read a
 different bench's off its own task document rather than reusing them.
-`grip_open_m` / `grip_close_m` are accepted for uniform binding and unused.
+`grip_open_m` / `grip_close_m` are accepted for uniform binding and unused, so
+they have no default and this skill reads no hand geometry.
 
 ## What a CPU test can and cannot exercise
 

@@ -32,6 +32,9 @@ def script(skills_registry):
     return bundle.canonical_scripts["plan_mosaic"].module
 
 
+ORDER_HAND = {"span_m": 0.094, "finger": {"thickness_m": 0.010, "width_m": 0.020}}
+
+
 @pytest.fixture(scope="module")
 def order_script(skills_registry):
     return (
@@ -546,12 +549,16 @@ def test_placements_pass_checking_design(script, check_script):
 
 def test_steps_json_feeds_assembly_order_and_keeps_the_order(script, order_script):
     out = mosaic(script)
-    res = order_script.run(FakeContext(), steps_json=out["steps_json"], check_fingers=False)
+    res = order_script.run(
+        FakeContext(), hand=ORDER_HAND, steps_json=out["steps_json"], check_fingers=False
+    )
     assert res["route"] == "sequence_ready"
     assert [e["id"] for e in res["sequence"]] == [p["id"] for p in out["placements"]]
     assert [e["cell"]["x"] for e in res["sequence"]] == [p["x"] for p in out["placements"]]
     # A dense floor leaves a parallel gripper's fingers no free pair of sides (SKILL.md limits).
-    fingers = order_script.run(FakeContext(), steps_json=out["steps_json"], check_fingers=True)
+    fingers = order_script.run(
+        FakeContext(), hand=ORDER_HAND, steps_json=out["steps_json"], check_fingers=True
+    )
     assert fingers["route"] == "finger_blocked"
     assert 0 < fingers["n_placed"] < out["n_placements"]
 

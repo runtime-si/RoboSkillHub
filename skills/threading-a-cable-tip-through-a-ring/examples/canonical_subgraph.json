@@ -28,6 +28,6 @@
     }
   },
   "edges": [["START", "thread"], ["thread", "END"]],
-  "exit": {"router_field": "route", "success_values": ["threaded", "jammed", "misaligned"]},
+  "exit": {"router_field": "route", "success_values": ["threaded", "jammed", "misaligned", "hand_geometry_unknown"]},
   "on_error": "unreachable"
 }

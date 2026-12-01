@@ -43,17 +43,19 @@ ONE_WIDE_EXTRA = {"lego": 0.001, "duplo": 0.0}
 1-wide); DUPLO 13 mm, the depth pressing-a-brick-onto-studs' DUPLO check grasped at. Capped at the
 part's own height (a plate is held over its whole side)."""
 
-FINGER_THICKNESS = 0.010
-FINGER_WIDTH = 0.020
 FINGER_MARGIN = 0.003
-"""A linear_4310 fingertip's depth along the closing axis, its width across it, and the free space
-it needs around it [m]: singulating-by-pushing's estimates (the gripper reports pad_thickness 0,
-unmeasured)."""
+"""The free space a fingertip needs around it [m]."""
 
-JAW_OPENING = 0.094
 JAW_MARGIN = 0.004
-"""The YAM linear_4310's measured 94 mm span, and the clearance over the brick's width the open jaws
-need (computing-brick-pose-from-stud-grid's jaw_margin)."""
+"""The clearance over the brick's width the open jaws need [m] (computing-brick-pose-from-stud-grid's
+jaw_margin)."""
+
+HAND_FIELDS = {
+    "jaw_opening": "span_m",
+    "finger_thickness": "finger.thickness_m",
+    "finger_width": "finger.width_m",
+}
+"""Each hand dimension and the robot.describe_gripper field (and `hand` key) that states it."""
 
 EPS = 1e-6
 
@@ -159,6 +161,41 @@ def _finger_boxes(b: dict[str, Any], along: str, geo: dict[str, float]) -> list[
     return [(cx - half, cx + half, y0 - reach, y0), (cx - half, cx + half, y1, y1 + reach)]
 
 
+def hand_geometry(
+    ctx: NodeContext,
+    hand: dict[str, Any] | None,
+    given: dict[str, float | None],
+    need: list[str],
+) -> tuple[dict[str, float], list[str]]:
+    """The hand dimensions in ``need`` [m]: the explicit argument in ``given``, else the caller's
+    ``hand`` (robot.describe_gripper's fields), else robot.describe_gripper; and the fields none
+    of them states."""
+    hand = dict(hand or {})
+    finger = dict(hand.get("finger") or {})
+    got = dict(given)
+    for key, field in HAND_FIELDS.items():
+        if got.get(key) is None:
+            got[key] = (finger if field.startswith("finger.") else hand).get(field.split(".")[-1])
+    if any(got.get(k) is None for k in need):
+        try:
+            described = ctx.tool("robot.describe_gripper")
+        except Exception as exc:  # the caller's arguments may still say enough
+            logger.info("plan_order: no gripper description (%s)", exc)
+            described = {}
+        described = described if isinstance(described, dict) else {}
+        d_finger = described.get("finger") or {}
+        for key, field in HAND_FIELDS.items():
+            if got.get(key) is not None:
+                continue
+            if field.startswith("finger."):
+                if d_finger.get("stated", True):
+                    got[key] = d_finger.get(field.split(".")[-1])
+            else:
+                got[key] = described.get(field)
+    missing = [HAND_FIELDS[k] for k in need if got.get(k) is None or float(got[k]) <= 0.0]
+    return {k: float(v) for k, v in got.items() if v is not None}, missing
+
+
 def run(
     ctx: NodeContext,
     bricks: list[dict[str, Any]] | None = None,
@@ -172,16 +209,17 @@ def run(
     check_fingers: bool = True,
     close_axis: str = "auto",
     grasp_depth: float | None = None,
-    finger_thickness: float = FINGER_THICKNESS,
-    finger_width: float = FINGER_WIDTH,
+    finger_thickness: float | None = None,
+    finger_width: float | None = None,
     finger_margin: float = FINGER_MARGIN,
-    jaw_opening: float = JAW_OPENING,
+    jaw_opening: float | None = None,
     jaw_margin: float = JAW_MARGIN,
     arms: list[str] | None = None,
     split_x: float | None = None,
     left_side: str = "-x",
     reach: dict[str, list[float]] | None = None,
     inventory: dict[str, int] | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     """Order bricks for a robot that presses each one down from above.
 
@@ -198,8 +236,10 @@ def run(
             middle of the build); left_side: ``-x`` or ``+x``, the side the first arm works;
             reach: per arm [x_min, x_max] in cells that its bricks' footprints must lie within.
         inventory: count per part id, per "kind size" ("plate 2x4") or per size ("2x4").
+        jaw_opening, finger_thickness, finger_width: the hand [m]; each unset one comes from
+            ``hand`` or robot.describe_gripper (span_m, finger.thickness_m, finger.width_m), and
+            one that neither states routes hand_geometry_unknown.
     """
-    del ctx
     empty: Output = {
         "route": "invalid_input", "detail": "", "sequence": [], "by_arm": {}, "not_placed": [],
         "step_deviations": [], "n_bricks": 0, "n_placed": 0, "n_not_placed": 0, "system": "",
@@ -227,6 +267,24 @@ def run(
             records.extend((b, int(st.get("step", k))) for b in st.get("bricks", []))
     if not records:
         return {**empty, "detail": "no bricks given (bricks, steps or steps_json)"}
+    need = ["jaw_opening"] + (["finger_thickness", "finger_width"] if check_fingers else [])
+    dims, missing = hand_geometry(
+        ctx,
+        hand,
+        {"jaw_opening": jaw_opening, "finger_thickness": finger_thickness,
+         "finger_width": finger_width},
+        need,
+    )  # fmt: skip
+    if missing:
+        return {
+            **empty,
+            "route": "hand_geometry_unknown",
+            "detail": f"{', '.join(missing)} unknown: pass it (or `hand`) or serve "
+            "robot.describe_gripper stating it",
+        }
+    jaw_opening = dims["jaw_opening"]
+    finger_thickness = dims.get("finger_thickness", 0.0)
+    finger_width = dims.get("finger_width", 0.0)
     default_system = system or str(records[0][0].get("system") or "lego")
     try:
         items = [_normalise(r, i, default_system, s) for i, (r, s) in enumerate(records)]

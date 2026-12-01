@@ -17,6 +17,8 @@ from gap.testing import FakeContext
 BUNDLE = "planning-brick-assembly-order"
 DATA = Path(__file__).parent / "data" / "brick_plans"
 ROOT = Path(__file__).resolve().parents[2]
+HAND = {"span_m": 0.094, "finger": {"thickness_m": 0.010, "width_m": 0.020}}
+"""A YAM linear_4310's 94 mm span and fingertip estimates, given as the hand input."""
 
 
 @pytest.fixture(scope="module")
@@ -33,6 +35,7 @@ def brick(x, y, layer=1, size="2x2", rotation=0, **kw):
 def plan(script, bricks=None, **kw):
     if bricks is not None:
         kw["bricks"] = [dict(b, id=i) if "id" not in b else b for i, b in enumerate(bricks)]
+    kw.setdefault("hand", HAND)
     return script.run(FakeContext(), **kw)
 
 
@@ -113,16 +116,16 @@ def test_step_order_prefer_strict_ignore(script):
 
 def test_steps_input_and_json_give_the_same_order(script):
     steps = json.loads((DATA / "pyramid_steps.json").read_text())
-    a = script.run(FakeContext(), steps=steps, check_fingers=False)
-    b = script.run(FakeContext(), steps_json=json.dumps(steps), check_fingers=False)
+    a = script.run(FakeContext(), hand=HAND, steps=steps, check_fingers=False)
+    b = script.run(FakeContext(), hand=HAND, steps_json=json.dumps(steps), check_fingers=False)
     flat = [x for s in steps for x in s["bricks"]]
-    c = script.run(FakeContext(), bricks=flat, check_fingers=False)
+    c = script.run(FakeContext(), hand=HAND, bricks=flat, check_fingers=False)
     assert order(a) == order(b) == order(c)
 
 
 def test_pyramid_without_finger_check_follows_its_steps(script):
     steps = json.loads((DATA / "pyramid_steps.json").read_text())
-    out = script.run(FakeContext(), steps=steps, check_fingers=False)
+    out = script.run(FakeContext(), hand=HAND, steps=steps, check_fingers=False)
     assert out["route"] == "sequence_ready" and out["n_placed"] == 13
     assert [e["step"] for e in out["sequence"]] == [1] * 6 + [2] * 4 + [3] * 2 + [4]
     assert out["step_deviations"] == []
@@ -133,7 +136,7 @@ def test_pyramid_pinwheel_leaves_no_room_for_the_last_brick(script):
     """The pyramid's second layer is four 2x4s in a pinwheel: whichever goes last touches one
     neighbour along each axis, so a parallel gripper has no free pair of opposite sides."""
     steps = json.loads((DATA / "pyramid_steps.json").read_text())
-    out = script.run(FakeContext(), steps=steps)
+    out = script.run(FakeContext(), hand=HAND, steps=steps)
     assert out["route"] == "finger_blocked"
     assert out["n_placed"] == 12
     (lost,) = out["not_placed"]
@@ -275,9 +278,9 @@ def test_brick_above_covers_the_slot_under_it(script):
 
 def test_flag_model_numbers(script):
     steps = json.loads((DATA / "flag_1869_steps.json").read_text())
-    loose = script.run(FakeContext(), steps=steps, check_fingers=False)
+    loose = script.run(FakeContext(), hand=HAND, steps=steps, check_fingers=False)
     assert loose["route"] == "sequence_ready" and loose["n_placed"] == 82
-    tight = script.run(FakeContext(), steps=steps)
+    tight = script.run(FakeContext(), hand=HAND, steps=steps)
     assert tight["route"] == "finger_blocked"
     # The flag is a wall one to two studs deep: a 1-wide brick beside 2-wide ones has the fingers'
     # width (26 mm with margins, 3.25 studs) spill onto them.
@@ -294,7 +297,7 @@ def test_flag_model_numbers(script):
 
 def test_car_with_its_unsupported_parts_removed(script):
     steps = json.loads((DATA / "car_steps.json").read_text())
-    out = script.run(FakeContext(), steps=steps, check_fingers=False)
+    out = script.run(FakeContext(), hand=HAND, steps=steps, check_fingers=False)
     assert out["route"] == "not_buildable"
     assert out["n_placed"] == 11
     assert any(r["reason"].startswith("nothing under it") for r in out["not_placed"])
@@ -311,7 +314,7 @@ def test_bad_inputs(script):
     assert plan(script, [brick(0, 0)], arms=["a", "b", "c"])["route"] == "invalid_input"
     mixed = [brick(0, 0, system="lego"), brick(4, 0, system="duplo")]
     assert plan(script, mixed)["route"] == "invalid_input"
-    assert script.run(FakeContext(), steps_json="{not json")["route"] == "invalid_input"
+    assert script.run(FakeContext(), hand=HAND, steps_json="{not json")["route"] == "invalid_input"
 
 
 def test_example_declares_every_route(script):
@@ -326,4 +329,18 @@ def test_example_declares_every_route(script):
         "not_buildable",
         "finger_blocked",
         "invalid_input",
+        "hand_geometry_unknown",
     }
+
+
+def test_unknown_hand_routes_hand_geometry_unknown(script):
+    bricks = [brick(0, 0, 1, "2x4")]
+    out = plan(script, bricks, hand={})
+    assert out["route"] == "hand_geometry_unknown" and "span_m" in out["detail"]
+    out = plan(script, bricks, hand={"span_m": 0.094})
+    assert out["route"] == "hand_geometry_unknown" and "finger.thickness_m" in out["detail"]
+    assert plan(script, bricks, hand={"span_m": 0.094}, check_fingers=False)["route"] == (
+        "sequence_ready"
+    )
+    ctx = FakeContext(tool_responses={"robot.describe_gripper": HAND})
+    assert script.run(ctx, bricks=bricks)["route"] == "sequence_ready"

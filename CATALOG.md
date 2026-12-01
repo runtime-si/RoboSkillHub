@@ -1452,12 +1452,13 @@ Assigns every brick of a LEGO or DUPLO build sequence to an arm - which arm plac
 
 - **In**: `sequence_json` string, `plate_origin` Vec3
 - **Out**: `assignment_json` string, `by_arm_json` string, `n_tasks` int, `n_support` int, `objective` float, `imbalance` float, `travel` float, `solve_s` float
-- **Calls**: connector `robot.solve_ik`
+- **Calls**: connector `robot.describe_gripper`, `robot.solve_ik`
 - **Scripts**: [`assign_arms`](skills/assigning-bricks-to-two-arms/scripts/assign_arms.py)
 - **Exits**:
   - `assignment_ready`: Every task has an arm, a stock brick (when stock is given) and a grasp, and every task that needs support has a second arm; assignment_json lists them in task order.
   - `infeasible`: Some task has no feasible choice (out of every arm's reach, no stock brick of its size, the jaws too narrow or placed neighbours blocking the fingers on both grasp sides), more arms than tasks, or the MILP has no solution; detail names the tasks.
   - `needs_support_arm`: The bricks can all be placed, but a task that needs support has no second arm that reaches its support point (or the support duties cannot be fitted with the rest); detail names the tasks.
+  - `hand_geometry_unknown`: A hand dimension is stated neither by its input (`jaw_opening`, `finger_thickness`, `finger_width`, or `hand`) nor by robot.describe_gripper for every arm (`span_m`, `finger.thickness_m`, `finger.width_m`); detail names the field and nothing was assigned.
 
 ### assigning-motion-segments-to-arms-with-handovers
 
@@ -1741,6 +1742,7 @@ Orders the bricks of a stud-grid design for a robot that presses each one down f
 
 - **In**: `steps_json` str
 - **Out**: `system` str, `n_bricks` int, `n_placed` int, `n_not_placed` int, `sequence_json` str
+- **Calls**: connector `robot.describe_gripper`
 - **Scripts**: [`plan_order`](skills/planning-brick-assembly-order/scripts/plan_order.py)
 - **Exits**:
   - `sequence_ready`: Every brick is in `sequence`, each supported, uncovered and with a free pair of finger sides when its turn comes.
@@ -1749,6 +1751,7 @@ Orders the bricks of a stud-grid design for a robot that presses each one down f
   - `finger_blocked`: Some bricks never had two opposite sides free for the fingers (flush neighbours on both axes, e.g. the last brick of a closed ring, or wider than the jaws open both ways); `not_placed` says which brick took the last side. Bricks that would have stood on them are listed too.
   - `not_buildable`: Some bricks have nothing under them to press onto (hanging, on a tile, on a part not in the list), were covered before they could go, overlap another brick, or wait on a step that cannot finish (strict); listed in `not_placed`.
   - `invalid_input`: No bricks, a brick without cell or size, a rotation not a multiple of 90, bricks of two systems, more than two arms, or an unknown option; `detail` says which.
+  - `hand_geometry_unknown`: A hand dimension the plan needs is stated neither by its input (`jaw_opening`, `finger_thickness`, `finger_width`, or `hand`) nor by robot.describe_gripper (`span_m`, `finger.thickness_m`, `finger.width_m`; the finger sizes only with check_fingers); `detail` names the field and nothing was planned.
 
 ### planning-held-object-motion
 
@@ -2748,11 +2751,12 @@ Carries a cable's held free end into a terminal port after the last crossing —
 
 - **In**: `scene` string, `prior` string, `arm_id` int, `grip_open_m` float
 - **Out**: `port` string
-- **Calls**: [`sam3`](#sam3); connector `cable.plan_support`, `robot.get_ee_pose`, `robot.get_observation`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.set_grip`, `robot.wait_steps`
+- **Calls**: [`sam3`](#sam3); connector `cable.plan_support`, `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_observation`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.set_grip`, `robot.wait_steps`
 - **Scripts**: [`plug_port`](skills/plugging-a-cable-end/scripts/plug_port.py)
 - **Exits**:
   - `plugged`: The delivering hand reached the port mouth and opened; `detail` says whether it got there routed or on the diagonal.
   - `unplugged`: No centreline or stations, no port in view, no support hand identified, the mouth unreachable at every height, or a tool raised on the carry; `detail` says which.
+  - `hand_geometry_unknown`: No `grip_open_m` was given and robot.describe_gripper states no `span_m` for the delivering hand, so the opening at the mouth is unknown; `detail` names the field and nothing moved.
 
 ### pouring-by-wrist-roll
 
@@ -3171,6 +3175,7 @@ Threads the free tip of a held cable through a standing ring - the end turned ab
   - `jammed`: The tip did not get through - the push stopped short with the tip, as held, under min_past past the plane, or the camera saw the tip short of the plane after the push (held back or bent on the rim; the hand backed off to the pre-insert pose, still holding) - or the jaws closed to their stop before or during the push (cable_lost true; the cable slid out of the hand, nothing more is moved).
   - `misaligned`: Before moving, the held end cannot pass the opening (it sags so far that aimed between its tip and the fingers it stands outside the opening, or the fingertips reach the ring before the tip gets min_past through, or the opening leaves no room for the cable); or the camera saw the tip past the plane on a line crossing it outside the ring. `detail` says which.
   - `unreachable`: The jaws are at their closed stop at the start (nothing held), the hand is more than 35 deg off straight down, the ring's axis is vertical, no wrist solution reaches the pre-insert pose or the end of the push (IK preview), or a turn, carrying move or the push was refused.
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`); `detail` names the field and nothing moved.
 
 ### tipping-over-a-surface-edge
 

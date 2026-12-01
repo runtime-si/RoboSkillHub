@@ -486,7 +486,7 @@ def test_example_declares_every_route():
     root = Path(__file__).resolve().parents[2] / "skills" / BUNDLE
     example = json.loads((root / "examples" / "canonical_subgraph.json").read_text())
     declared = set(example["exit"]["success_values"]) | {example["on_error"]}
-    assert declared == {"threaded", "jammed", "misaligned", "unreachable"}
+    assert declared == {"threaded", "jammed", "misaligned", "unreachable", "hand_geometry_unknown"}
 
 
 def test_empty_hand_is_refused_before_moving(script):
@@ -527,3 +527,32 @@ def test_tip_without_depth_of_its_own_is_not_placed(script):
     assert script._deproject(flat, 50.0, 50.0) is None
     near = dict(flat, depth=Arm._depth())
     assert script._deproject(near, 50.0, 50.0) == pytest.approx([0.0, 0.0, 0.3])
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    arm = Arm()
+    ctx = arm.ctx()
+    ctx._responses["robot.describe_gripper"] = {"width_fit": {"at_open_m": 0.094}}
+    out = script.run(
+        ctx,
+        ring_centre=CENTRE,
+        ring_axis=AXIS,
+        ring_inner_radius=INNER,
+        tip_position=vec(arm.tip()),
+        exit_position=vec(arm.exit()),
+    )
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert arm.moves == []
+    arm = Arm()
+    ctx = arm.ctx()
+    ctx._responses["robot.describe_gripper"] = {"width_fit": {"at_open_m": 0.094}}
+    out = script.run(
+        ctx,
+        ring_centre=CENTRE,
+        ring_axis=AXIS,
+        ring_inner_radius=INNER,
+        tip_position=vec(arm.tip()),
+        exit_position=vec(arm.exit()),
+        hand={"finger": {"reach_m": REACH}},
+    )
+    assert out["route"] == "threaded", out["detail"]

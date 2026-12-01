@@ -19,12 +19,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import time
 from typing import Any, TypedDict
 
 import numpy as np
 from gap import NodeContext
+
+logger = logging.getLogger(__name__)
 
 PRESETS: dict[str, dict[str, float]] = {
     "lego": {"stud_pitch": 0.008, "brick_height": 0.0096, "plate_unit": 0.0032},
@@ -43,12 +46,17 @@ OFFSET_COST = 0.01
 """Travel-equivalent cost of a grasp one pitch off the brick's centre [m]: centred grasps
 first (APEX-MR's planner costs did the same through longer plans)."""
 
-JAW_OPENING = 0.094
 JAW_MARGIN = 0.004
-FINGER_THICKNESS = 0.010
-FINGER_WIDTH = 0.020
 FINGER_MARGIN = 0.003
-"""The YAM linear_4310 jaws and fingers: planning-brick-assembly-order's values [m]."""
+"""Clearance over the brick's width the open jaws need, and free space around a fingertip [m]:
+planning-brick-assembly-order's values."""
+
+HAND_FIELDS = {
+    "jaw_opening": "span_m",
+    "finger_thickness": "finger.thickness_m",
+    "finger_width": "finger.width_m",
+}
+"""Each hand dimension and the robot.describe_gripper field (and `hand` key) that states it."""
 
 SAME_LAYER_FRACTION = 0.5
 """A brick placed earlier blocks the fingers when its bottom is within this fraction of a
@@ -56,7 +64,7 @@ brick height of the target's (the fingers reach down the target's sides)."""
 
 TIME_LIMIT_S = 30.0
 
-ROUTES = ("assignment_ready", "infeasible", "needs_support_arm")
+ROUTES = ("assignment_ready", "infeasible", "needs_support_arm", "hand_geometry_unknown")
 
 
 class Output(TypedDict):
@@ -215,6 +223,45 @@ def _top_down(yaw_deg: float) -> dict[str, float]:
     return {"w": 0.0, "x": math.cos(a), "y": math.sin(a), "z": 0.0}
 
 
+def hand_geometry(
+    ctx: NodeContext,
+    hand: dict[str, Any] | None,
+    given: dict[str, float | None],
+    arm_ids: list[int],
+) -> tuple[dict[str, float], list[str]]:
+    """The hand dimensions [m]: the explicit argument in ``given``, else the caller's ``hand``
+    (robot.describe_gripper's fields), else robot.describe_gripper on every arm - the narrowest
+    opening and the largest fingertip, so every arm can take the grasps planned - and the
+    fields none of them states."""
+    hand = dict(hand or {})
+    finger = dict(hand.get("finger") or {})
+    got = dict(given)
+    for key, field in HAND_FIELDS.items():
+        if got.get(key) is None:
+            got[key] = (finger if field.startswith("finger.") else hand).get(field.split(".")[-1])
+    if any(got.get(k) is None for k in HAND_FIELDS):
+        per_arm: dict[str, list[float | None]] = {k: [] for k in HAND_FIELDS}
+        for arm_id in arm_ids:
+            try:
+                d = ctx.tool("robot.describe_gripper", **({"arm_id": arm_id} if arm_id else {}))
+            except Exception as exc:  # the caller's arguments may still say enough
+                logger.info("assign_arms: no gripper description for arm %s (%s)", arm_id, exc)
+                d = {}
+            d = d if isinstance(d, dict) else {}
+            d_finger = d.get("finger") or {}
+            stated = d_finger.get("stated", True)
+            for key, field in HAND_FIELDS.items():
+                if field.startswith("finger."):
+                    per_arm[key].append(d_finger.get(field.split(".")[-1]) if stated else None)
+                else:
+                    per_arm[key].append(d.get(field))
+        for key, values in per_arm.items():
+            if got.get(key) is None and values and all(v is not None for v in values):
+                got[key] = min(values) if key == "jaw_opening" else max(values)  # type: ignore[type-var]
+    missing = [HAND_FIELDS[k] for k in HAND_FIELDS if got.get(k) is None or float(got[k]) <= 0.0]
+    return {k: float(v) for k, v in got.items() if v is not None}, missing
+
+
 def run(
     ctx: NodeContext,
     arms: list[dict[str, Any]],
@@ -228,14 +275,15 @@ def run(
     num_offsets: int = NUM_OFFSETS,
     balance_weight: float = LAMBDA_BALANCE,
     offset_cost: float = OFFSET_COST,
-    jaw_opening: float = JAW_OPENING,
+    jaw_opening: float | None = None,
     jaw_margin: float = JAW_MARGIN,
-    finger_thickness: float = FINGER_THICKNESS,
-    finger_width: float = FINGER_WIDTH,
+    finger_thickness: float | None = None,
+    finger_width: float | None = None,
     finger_margin: float = FINGER_MARGIN,
     check_ik: bool = False,
     hover: float = 0.05,
     time_limit_s: float = TIME_LIMIT_S,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     from scipy.optimize import Bounds, LinearConstraint, milp
     from scipy.sparse import lil_matrix
@@ -271,6 +319,25 @@ def run(
         return out
 
     arm_ids = [int(a.get("arm_id", i)) for i, a in enumerate(arms)]
+    dims, missing = hand_geometry(
+        ctx,
+        hand,
+        {
+            "jaw_opening": jaw_opening,
+            "finger_thickness": finger_thickness,
+            "finger_width": finger_width,
+        },
+        arm_ids,
+    )
+    if missing:
+        return finish(
+            "hand_geometry_unknown",
+            f"{', '.join(missing)} unknown: pass it (or `hand`) or serve robot.describe_gripper "
+            "stating it for every arm",
+        )
+    jaw_opening = dims["jaw_opening"]
+    finger_thickness = dims["finger_thickness"]
+    finger_width = dims["finger_width"]
     bases = [_xyz(a["base"], f"arms[{i}].base") for i, a in enumerate(arms)]
     reach = [float(a.get("reach_m", math.inf)) for a in arms]
     T = [_Brick(t, f"tasks[{j}]", system) for j, t in enumerate(tasks)]
