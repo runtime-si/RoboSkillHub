@@ -21,7 +21,7 @@
   "edges": [["START", "press"], ["press", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["seated", "not_seated", "misaligned", "not_holding", "unverified"]
+    "success_values": ["seated", "not_seated", "misaligned", "not_holding", "unverified", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

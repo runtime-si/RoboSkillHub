@@ -1531,6 +1531,7 @@ Converts between a cell on a LEGO or DUPLO baseplate's stud grid (x, y, layer, b
   - `ungraspable`: The finger rows beside the brick (along the closing axis, at its layer and above) are occupied on both sides it could be grasped across, or the described jaws open less than the brick's width + jaw_margin.
   - `unreachable`: check_reach, and neither wrist solution of the grasp and approach passes robot.solve_ik.
   - `invalid`: Malformed inputs (unknown system, rotation not a multiple of 90, neither or both of cell / observed_pose, a grasp_depth outside the brick).
+  - `hand_geometry_unknown`: The fingertip reach (tip_reach_m), or with check_gripper the jaws' opening (max_opening_m), is neither passed (tip_reach / hand) nor stated by robot.describe_gripper (finger.reach_m with finger.stated, width_fit.at_open_m / span_m); detail names the field.
 
 ### computing-feature-mating-poses
 
@@ -2178,6 +2179,7 @@ Removes a seated LEGO or DUPLO brick with a parallel gripper and no force sensor
   - `missed`: Before anything was gripped - the wrist depth finds no brick top at the seat, the open jaws stopped 3 mm or more over the grasp, or the jaws closed past the brick's width.
   - `unverified`: Lifted free, but the seat was not read (verify false, or no wrist camera / reachable view / 3 depth readings); detail says whether the jaws hold something.
   - `unreachable`: The grasp, or every strategy's motion, failed the IK preview, or a move was refused.
+  - `hand_geometry_unknown`: The fingertip reach (tip_reach_m) is neither passed (tip_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
 
 ### dropping-into-a-bin-from-above
 
@@ -2437,7 +2439,7 @@ Inserts a peg that one arm holds top-down (tip below the fingers) into a perceiv
 
 - **In**: -
 - **Out**: `stage` string, `refined_by` string, `lateral_error` float, `camera_correction` float, `search` string, `probes` int, `contact_depth` float, `hand_depth` float, `tip_depth` float, `target_depth` float, `slip` float, `peak_lag` float, `released` bool, `tip_in_tcp` Se3Pose, `hole_position` Vec3, `elapsed_s` float
-- **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.move_cartesian_until_contact`, `robot.open_gripper`, `robot.solve_ik`
+- **Calls**: connector `robot.close_gripper`, `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.move_cartesian_until_contact`, `robot.open_gripper`, `robot.solve_ik`
 - **Scripts**: [`insert_held_peg`](skills/inserting-a-held-peg-top-down/scripts/insert_held_peg.py)
 - **Exits**:
   - `inserted`: The hand pushed the tip, as held, to the target depth, released and backed out, and the closed fingers found the peg's top within slip_tolerance (2 mm) of where a tip at that depth puts it; tip_depth is from the probe.
@@ -2446,6 +2448,7 @@ Inserts a peg that one arm holds top-down (tip below the fingers) into a perceiv
   - `slipped_in_grip`: The hand reached the target depth but the probe found the peg's top more than slip_tolerance higher than expected - the peg slid up the fingers and the tip is short (tip_depth); the hand is open and backed out.
   - `unverified`: The hand reached the depth but the top probe could not tell - no peg length, release or probe turned off, the probe start out of reach, or no top within 12 mm of where it should be (the peg fell over, or went further than the hand); open and backed out unless release is false.
   - `unreachable`: A move was refused or out of reach by the IK preview, the hand's pose could not be read, the hole's axis is more than 30 deg off straight down, or a sibling skill is not installed (raised; on_error).
+  - `hand_geometry_unknown`: The fingertip reach (tip_reach_m) is neither passed (finger_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
 
 ### inserting-a-peg-with-pose-refinement
 
@@ -2780,6 +2783,7 @@ Presses a held LEGO or DUPLO brick onto the studs under it and checks by height 
   - `not_holding`: The jaws read at their stop before anything moved, or after the release the wrist depth finds no brick top at the seat.
   - `unverified`: Released, but the height was not read (no wrist camera with a pose, no reachable view, fewer than 3 depth readings on the top, or verify false); detail says how far the press went.
   - `unreachable`: The seated (or tilted) hand pose failed the IK preview, or a move was refused; detail says which, and whether the brick is still held.
+  - `hand_geometry_unknown`: No held_obb was given and the fingertip reach (tip_reach_m) is neither passed (tip_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
 
 ### pressing-in-with-guarded-push
 
@@ -2907,12 +2911,13 @@ Tips a loose LEGO or DUPLO brick a quarter turn toward studs-up with a hand that
 
 - **In**: `brick_position` Vec3, `up_vector` Vec3
 - **Out**: `push_direction` Vec3, `push_height` float, `travel` float, `tips_left` int
-- **Calls**: connector `robot.close_gripper`, `robot.go_to_pose`
+- **Calls**: connector `robot.close_gripper`, `robot.describe_gripper`, `robot.describe_workspace`, `robot.go_to_pose`
 - **Scripts**: [`tip_brick`](skills/regrasping-a-brick-to-turn-studs-up/scripts/tip_brick.py)
 - **Exits**:
   - `tipped`: The four moves ran (above the start, down to the push height, the push, up and clear); whether the brick turned is the next face reading's to say. tips_left 1 means an upside-down brick that should now lie on a side.
   - `already_studs_up`: up_vector points up; nothing moved.
   - `blocked`: The fingers could not close or a move was refused; detail says which.
+  - `hand_geometry_unknown`: The fingertip reach (tip_reach_m) or the table's height (surface_z) is neither passed (hand / table_height) nor stated by robot.describe_gripper / robot.describe_workspace; nothing moved, detail names the field.
 
 ### rotating-a-held-piece-within-wrist-limits
 
@@ -3029,6 +3034,7 @@ Seats a held jigsaw piece in its slot among already-placed neighbours when the a
   - `piece_lost`: The jaws read at their stop before anything moved, a descent went a whole thickness under the mat without meeting anything, or after the release the wrist depth finds no piece top at the slot.
   - `unverified`: Released after a drop, but the flush check could not run (verify false, no wrist camera, no view reached).
   - `unreachable`: The seated hand pose fails the IK preview, the hover or a turn was not reached, or a move was refused.
+  - `hand_geometry_unknown`: The fingertip reach (tip_reach_m) is neither passed (finger_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
 
 ### setting-gripper-with-feedback
 

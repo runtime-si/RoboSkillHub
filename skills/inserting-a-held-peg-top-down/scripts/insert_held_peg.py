@@ -37,13 +37,9 @@ SLIP_TOLERANCE = 0.002
 """How much higher than expected the peg's top may be found with the hand having
 reached the depth [m] before the peg is said to have slid up in the grip."""
 
-FINGER_CLEAR = 0.015
-"""Least distance the tool centre keeps over the mouth [m]: closed linear_4310
-fingertips reach 10.2 mm below it, plus 5 mm (push_insert's value)."""
-
-FINGER_REACH = 0.0102
-"""Closed linear_4310 fingertips below the tool centre [m] (the twin's tip_reach,
-measured on the station's fingers): the top probe touches with them."""
+FINGER_MARGIN = 0.005
+"""How far over the mouth the closed fingertips stay [m] (push_insert's value): the
+default finger_clear is the fingertip reach plus this."""
 
 MAX_LAG = 0.004
 """Lag limit of the final push [m] (pressing-in-with-guarded-push's max_lag, 6 mm,
@@ -229,6 +225,47 @@ def tip_in_tcp_from_held(held: dict[str, Any], peg: dict[str, Any] | None) -> np
     return out
 
 
+class HandGeometryUnknown(Exception):
+    """A hand or station dimension neither the caller nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` from the caller's ``hand``, else the connector: tip_reach_m (closed
+    fingertips past the tool centre along the approach) from robot.describe_gripper's
+    finger.reach_m when finger.stated, max_opening_m from its width_fit.at_open_m / span_m,
+    surface_z from robot.describe_workspace. Raises HandGeometryUnknown naming the rest."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need if k != "surface_z"):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: gripper not described (%s)", __name__, exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    if "surface_z" in need and "surface_z" not in got:
+        try:
+            w = ctx.tool("robot.describe_workspace", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: workspace not described (%s)", __name__, exc)
+            w = {}
+        if w.get("surface_z") is not None:
+            got["surface_z"] = float(w["surface_z"])
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not passed in hand and not stated by "
+            "robot.describe_gripper / robot.describe_workspace"
+        )
+    return {k: got[k] for k in need}
+
+
 def _frame_with_z(z: np.ndarray) -> np.ndarray:
     z = z / np.linalg.norm(z)
     hint = np.array([1.0, 0.0, 0.0]) if abs(z[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
@@ -343,8 +380,9 @@ def run(
     mouth_band: float = MOUTH_BAND,
     depth_tolerance: float = DEPTH_TOLERANCE,
     slip_tolerance: float = SLIP_TOLERANCE,
-    finger_clear: float = FINGER_CLEAR,
-    finger_reach: float = FINGER_REACH,
+    finger_clear: float | None = None,
+    finger_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
     max_lag: float = MAX_LAG,
     camera: str | None = None,
     use_camera: bool = True,
@@ -375,6 +413,14 @@ def run(
     clearance = max(0.0, diameter - peg_d)
     tip_T = tip_in_tcp_from_held(held, peg)
     tip_offset = float(np.linalg.norm(tip_T[:3, 3]))
+    given = {**(hand or {}), **({"tip_reach_m": finger_reach} if finger_reach is not None else {})}
+    try:
+        finger_reach = _hand_geometry(ctx, kw_arm, given, "tip_reach_m")["tip_reach_m"]
+        unknown = ""
+    except HandGeometryUnknown as exc:
+        finger_reach, unknown = 0.0, str(exc)
+    if finger_clear is None:
+        finger_clear = finger_reach + FINGER_MARGIN
     room = max(0.0, tip_offset - float(finger_clear))
     hole_depth = float(hole.get("depth_m") or 0.02)
     target = float(insert_depth) if insert_depth is not None else hole_depth - 0.002
@@ -408,6 +454,8 @@ def run(
         logger.info("inserting-a-held-peg-top-down: %s at %s (%s)", route, out["stage"], detail)
         return out
 
+    if unknown:
+        return finish("hand_geometry_unknown", f"nothing moved: {unknown}")
     if float(axis @ np.array([0.0, 0.0, -1.0])) < math.cos(math.radians(30.0)):
         return finish("unreachable", "the hole's axis is more than 30 deg off straight down")
 

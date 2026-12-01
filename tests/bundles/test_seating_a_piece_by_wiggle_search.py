@@ -302,7 +302,10 @@ class World:
                 "robot.get_ee_pose": lambda **kw: {"pose": self.pose()},
                 "robot.get_observation": self.observation,
                 "robot.get_gripper": lambda **kw: {"position": self.gripper_fraction},
-                "robot.describe_gripper": {"width_fit": {"at_open_m": 0.094, "at_closed_m": 0.0}},
+                "robot.describe_gripper": {
+                    "width_fit": {"at_open_m": 0.094, "at_closed_m": 0.0},
+                    "finger": {"stated": True, "reach_m": TIP},
+                },
                 "robot.go_to_pose": self._move("robot.go_to_pose"),
                 "robot.go_to_pose_cartesian": self._move("robot.go_to_pose_cartesian"),
                 "robot.move_to_joints": self._joints,
@@ -654,3 +657,12 @@ def test_example_declares_every_route(script):
 def test_zero_thickness_is_refused(script):
     with pytest.raises(ValueError):
         script.run(World().ctx(), slot_position=slot(), thickness=0.0)
+
+
+def test_unstated_fingertip_reach_is_hand_geometry_unknown(script):
+    world = World()
+    ctx = world.ctx()
+    ctx._responses["robot.describe_gripper"] = {"finger": {"stated": False, "reach_m": 0.0}}
+    out = script.run(ctx, slot_position=slot())
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    assert not ctx.calls_to("robot.go_to_pose")

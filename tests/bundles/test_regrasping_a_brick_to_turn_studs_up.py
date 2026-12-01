@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import pytest
@@ -17,7 +16,11 @@ def script(skills_registry):
     return skills_registry.get(BUNDLE).canonical_scripts["tip_brick"].module
 
 
-def hand(refuse=False):
+YAM = {"tcp_floor_m": 0.014}
+"""A YAM station's floor for the tool centre over the table [m]; its reach comes from the connector."""
+
+
+def hand(refuse=False, described=True):
     moves = []
 
     def go(pose, **kw):
@@ -26,7 +29,11 @@ def hand(refuse=False):
             return {"outcome": "unreachable", "reached": False}
         return {"outcome": "reached", "reached": True}
 
-    return moves, FakeContext({"robot.go_to_pose": go, "robot.close_gripper": {"success": True}})
+    tools = {"robot.go_to_pose": go, "robot.close_gripper": {"success": True}}
+    if described:
+        tools["robot.describe_gripper"] = {"finger": {"stated": True, "reach_m": 0.0102}}
+        tools["robot.describe_workspace"] = {"surface_z": 0.0}
+    return moves, FakeContext(tools)
 
 
 def test_a_side_lying_brick_is_pushed_from_its_stud_face(script):
@@ -35,6 +42,7 @@ def test_a_side_lying_brick_is_pushed_from_its_stud_face(script):
         ctx,
         brick_position={"x": 0.2, "y": -0.2, "z": 0.008},
         up_vector={"x": 1.0, "y": 0.0, "z": 0.0},
+        hand=YAM,
     )
     assert out["route"] == "tipped" and out["tips_left"] == 0
     assert out["push_direction"]["x"] == pytest.approx(-1.0)
@@ -55,6 +63,7 @@ def test_an_upside_down_brick_is_tipped_across_its_short_side_first(script):
         brick_position={"x": 0.2, "y": -0.2, "z": 0.006},
         up_vector={"x": 0, "y": 0, "z": -1},
         yaw_deg=90.0,
+        hand=YAM,
     )
     assert out["route"] == "tipped" and out["tips_left"] == 1
     assert out["push_direction"]["y"] == pytest.approx(1.0, abs=1e-9)
@@ -76,6 +85,25 @@ def test_studs_up_needs_nothing_and_refusals_block(script):
         script.run(ctx, brick_position=[0, 0, 0], up_vector=[0, 1, 0], system="megablok")
 
 
+def test_unknown_hand_geometry_moves_nothing(script):
+    moves, ctx = hand(described=False)
+    out = script.run(ctx, brick_position=[0.2, 0, 0], up_vector=[0, 1, 0])
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    assert moves == []
+    out = script.run(
+        ctx, brick_position=[0.2, 0, 0], up_vector=[0, 1, 0], hand={"tip_reach_m": 0.01}
+    )
+    assert out["route"] == "hand_geometry_unknown" and "surface_z" in out["detail"]
+    out = script.run(
+        ctx,
+        brick_position=[0.2, 0, 0],
+        up_vector=[0, 1, 0],
+        table_height=0.0,
+        hand={"tip_reach_m": 0.01},
+    )
+    assert out["route"] == "tipped" and min(m["position"]["z"] for m in moves) >= 0.01
+
+
 def test_every_route_is_declared_in_the_example(script, skills_registry):
     bundle = skills_registry.get(BUNDLE)
     example = json.loads(
@@ -86,4 +114,3 @@ def test_every_route_is_declared_in_the_example(script, skills_registry):
     md = (Path(bundle.bundle_dir) / "SKILL.md").read_text()
     for route in script.ROUTES:
         assert f"    {route}:" in md
-    assert math.isfinite(script.TCP_FLOOR)

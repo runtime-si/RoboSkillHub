@@ -22,9 +22,12 @@ metadata:
     provenance:
       authors: [runtime-si]
 gap:
+  requires: {connector: [robot.describe_gripper, robot.describe_workspace]}
   allowed_tools:
     - robot.go_to_pose
     - robot.close_gripper
+    - robot.describe_gripper
+    - robot.describe_workspace
   required_inputs:
     brick_position: Vec3
     up_vector: Vec3
@@ -37,6 +40,7 @@ gap:
     tipped: The four moves ran (above the start, down to the push height, the push, up and clear); whether the brick turned is the next face reading's to say. tips_left 1 means an upside-down brick that should now lie on a side.
     already_studs_up: up_vector points up; nothing moved.
     blocked: The fingers could not close or a move was refused; detail says which.
+    hand_geometry_unknown: The fingertip reach (tip_reach_m) or the table's height (surface_z) is neither passed (hand / table_height) nor stated by robot.describe_gripper / robot.describe_workspace; nothing moved, detail names the field.
   canonical_scripts:
     - tip_brick: scripts/tip_brick.py
   examples:
@@ -63,8 +67,12 @@ time, and leaves the judging to the face classifier.
 - **Over a lip** (`lip_distance`): push until the brick's far side is past a
   fixed lip, such as the baseplate's 3.2 mm edge, so its bottom catches there
   and its top rolls over.
-- The tool centre never goes under 14 mm over the table (a real YAM station's
-  floor); fingertips reach 10.2 mm below it. Every pose is top-down; the
+- The hand's numbers are the robot's: the fingertip reach past the tool centre
+  is `hand.tip_reach_m`, else `robot.describe_gripper`'s `finger.reach_m`; the
+  table is `table_height`, else `robot.describe_workspace`'s `surface_z`; the
+  tool centre never goes under `hand.tcp_floor_m` over the table (default: the
+  fingertips at the table). A YAM linear_4310, for example: 10.2 mm reach, a
+  14 mm floor. With a value unknown it is the `hand_geometry_unknown` exit. Every pose is top-down; the
   closing axis lies along the push.
 
 ## Checked

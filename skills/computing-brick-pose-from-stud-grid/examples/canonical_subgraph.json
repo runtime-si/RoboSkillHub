@@ -34,7 +34,8 @@
       "collides",
       "unsupported",
       "ungraspable",
-      "unreachable"
+      "unreachable",
+      "hand_geometry_unknown"
     ]
   },
   "on_error": "invalid"

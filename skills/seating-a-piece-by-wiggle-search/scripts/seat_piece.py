@@ -159,10 +159,6 @@ SETTLE_TIMEOUT = 2.0
 """The hand has settled when two reads SETTLE_PERIOD apart [s] differ by less
 than SETTLE_QUIET [m], or after SETTLE_TIMEOUT [s]."""
 
-TIP_REACH = 0.0102
-"""How far closed linear_4310 fingertips reach below the tool centre [m]: the
-default hang of the piece's bottom when no held_offset is given."""
-
 FLUSH_FRACTION = 0.25
 TILT_FRACTION = 0.25
 """After the release a top within this fraction of the thickness of the seated
@@ -218,7 +214,15 @@ APPROACHES = ("wiggle", "tilt_first", "offset_push")
 REFUSALS = ("unreachable", "bad_speed_scale")
 """Routed outcomes that mean a move was refused, not stopped."""
 
-ROUTES = ("seated", "not_seated", "jammed", "piece_lost", "unverified", "unreachable")
+ROUTES = (
+    "seated",
+    "not_seated",
+    "jammed",
+    "piece_lost",
+    "unverified",
+    "unreachable",
+    "hand_geometry_unknown",
+)
 
 
 class _Done(Exception):
@@ -407,6 +411,47 @@ def search_order(
     )
 
 
+class HandGeometryUnknown(Exception):
+    """A hand or station dimension neither the caller nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` from the caller's ``hand``, else the connector: tip_reach_m (closed
+    fingertips past the tool centre along the approach) from robot.describe_gripper's
+    finger.reach_m when finger.stated, max_opening_m from its width_fit.at_open_m / span_m,
+    surface_z from robot.describe_workspace. Raises HandGeometryUnknown naming the rest."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need if k != "surface_z"):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: gripper not described (%s)", __name__, exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    if "surface_z" in need and "surface_z" not in got:
+        try:
+            w = ctx.tool("robot.describe_workspace", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: workspace not described (%s)", __name__, exc)
+            w = {}
+        if w.get("surface_z") is not None:
+            got["surface_z"] = float(w["surface_z"])
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not passed in hand and not stated by "
+            "robot.describe_gripper / robot.describe_workspace"
+        )
+    return {k: got[k] for k in need}
+
+
 class _Arm:
     """The hand through gap's pose convention, with the fine-move knobs passed
     only to connectors that take them, and a move counter."""
@@ -498,7 +543,8 @@ def run(
     tilt_back: float = TILT_BACK,
     piece_radius: float = PIECE_RADIUS,
     push_offset: float = PUSH_OFFSET,
-    finger_reach: float = TIP_REACH,
+    finger_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
     push_down: bool = False,
     push_down_offset: dict[str, float] | None = None,
     arm_id: int = 0,
@@ -525,7 +571,6 @@ def run(
     arm = _Arm(ctx, arm_id)
     slot = _xyz(slot_position)
     p_start, r0 = arm.read()
-    offset = _xyz(held_offset) if held_offset is not None else np.array([0.0, 0.0, -TIP_REACH])
     up = np.array([0.0, 0.0, 1.0])
 
     out: Output = {
@@ -552,6 +597,13 @@ def run(
         out["moves"] = arm.moves
         out["elapsed_s"] = float(time.monotonic() - t_start)
         return out
+
+    given = {**(hand or {}), **({"tip_reach_m": finger_reach} if finger_reach is not None else {})}
+    try:
+        finger_reach = _hand_geometry(ctx, arm.on_arm, given, "tip_reach_m")["tip_reach_m"]
+    except HandGeometryUnknown as exc:
+        return finish("hand_geometry_unknown", f"nothing moved: {exc}")
+    offset = _xyz(held_offset) if held_offset is not None else np.array([0.0, 0.0, -finger_reach])
 
     # The hand's yaw relative to where it started (r0), and the piece's offset
     # turned with it: the piece hangs at offset when the hand is at r0.

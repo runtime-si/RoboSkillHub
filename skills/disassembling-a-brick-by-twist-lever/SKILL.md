@@ -65,6 +65,7 @@ gap:
     missed: Before anything was gripped - the wrist depth finds no brick top at the seat, the open jaws stopped 3 mm or more over the grasp, or the jaws closed past the brick's width.
     unverified: Lifted free, but the seat was not read (verify false, or no wrist camera / reachable view / 3 depth readings); detail says whether the jaws hold something.
     unreachable: The grasp, or every strategy's motion, failed the IK preview, or a move was refused.
+    hand_geometry_unknown: The fingertip reach (tip_reach_m) is neither passed (tip_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
   canonical_scripts:
     - disassemble_brick: scripts/disassemble_brick.py
   examples:
@@ -158,6 +159,9 @@ bricks that hold; the wrist depth camera decides whether the brick came off.
   `long`, `x`, `y`), `twist_deg`, `twist_step_deg`, `wiggle_deg` (defaults to
   `twist_deg`), `lift_height`, `lift_along`, `approach_height`, `grasp_depth`,
   `seat_press`, `grip_squeeze`.
+- `tip_reach` or `hand.tip_reach_m`: how far the closed fingertips reach past
+  the tool centre; else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on
+  a YAM linear_4310, for example); with neither, `hand_geometry_unknown`.
 - `lag_threshold`: default half a step, the twin's; on a real YAM set it from a
   free-air run (its free lag is millimetres).
 - `regrasp_on_slip` (true), `verify` (true), `compare_before` (true),

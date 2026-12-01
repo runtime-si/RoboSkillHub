@@ -60,6 +60,7 @@ gap:
     not_holding: The jaws read at their stop before anything moved, or after the release the wrist depth finds no brick top at the seat.
     unverified: Released, but the height was not read (no wrist camera with a pose, no reachable view, fewer than 3 depth readings on the top, or verify false); detail says how far the press went.
     unreachable: The seated (or tilted) hand pose failed the IK preview, or a move was refused; detail says which, and whether the brick is still held.
+    hand_geometry_unknown: No held_obb was given and the fingertip reach (tip_reach_m) is neither passed (tip_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
   canonical_scripts:
     - press_brick: scripts/press_brick.py
   examples:
@@ -159,8 +160,11 @@ height low is `not_holding` (no brick there).
 - `seat_position` (required): world centre of the brick's bottom face when
   seated; z = the top of the plate or brick under it, without its studs.
 - `held_obb` (recommended): the held brick's box (with its studs), world
-  frame. Without it, the hang is `brick_height` + 10.2 mm fingertip reach -
-  BrickSim's grasp depth, and the footprint `brick_studs` x pitch.
+  frame. Without it, the hang is `brick_height` + the fingertip reach -
+  BrickSim's grasp depth, and the footprint `brick_studs` x pitch. The reach is
+  `tip_reach` / `hand.tip_reach_m` when given, else `robot.describe_gripper`'s
+  `finger.reach_m` (10.2 mm on a YAM linear_4310, for example); with neither it
+  is the `hand_geometry_unknown` exit.
 - `strategy`: `straight` (default) or `tilt`.
 - `system`: `duplo` (default; 16 mm pitch, 9.4 mm studs 4.5 mm high, 19.2 mm
   bricks) or `lego` (8 mm, 4.8 mm, 1.7 mm, 9.6 mm). `stud_pitch`,

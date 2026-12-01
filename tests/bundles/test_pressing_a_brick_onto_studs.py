@@ -451,9 +451,16 @@ def test_without_a_held_box_the_grasp_depth_sets_the_hang(script):
     # brick's bottom hangs 19.2 + 10.2 - 5 = 24.4 mm under the tool centre.
     world = World()
     world.v = world.r.T @ np.array([0.0, 0.0, -0.0244])
-    out = script.run(world.ctx(), seat_position=seat_at(), verify=False)
+    out = script.run(world.ctx(), seat_position=seat_at(), verify=False, tip_reach=0.0102)
     assert out["route"] == "unverified", out["detail"]
     np.testing.assert_allclose(world.moves[0][1], [0.50, 0.0, SEAT[2] + 0.0244 + 0.04], atol=1e-9)
+
+
+def test_without_a_held_box_or_a_stated_reach_is_hand_geometry_unknown(script):
+    world = World()
+    out = script.run(world.ctx(), seat_position=seat_at(), verify=False)
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    assert world.moves == []
 
 
 def test_arm_id_is_passed_only_when_set(script):

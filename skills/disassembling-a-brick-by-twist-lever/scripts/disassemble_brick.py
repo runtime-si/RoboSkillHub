@@ -64,9 +64,6 @@ ONE_WIDE_GRASP_DEPTH_EXTRA = 0.001
 (LEGO BrickSim's 5 mm, 6 mm for 1-wide; DUPLO 13 mm, which keeps the tips 6.2 mm over
 the plate, clear of the 4.5 mm studs beside the brick)."""
 
-TIP_REACH = 0.0102
-"""How far closed linear_4310 fingertips reach below the tool centre [m]."""
-
 APPROACH_HEIGHT = 0.04
 """Hover over the grasp and clearance after the lift [m]: BrickSim's ASSEMBLY_HEIGHT_OFFSET,
 as the press skill."""
@@ -213,6 +210,7 @@ ROUTES = (
     "missed",
     "unverified",
     "unreachable",
+    "hand_geometry_unknown",
 )
 
 
@@ -413,6 +411,47 @@ class _Arm:
         return p, r
 
 
+class HandGeometryUnknown(Exception):
+    """A hand or station dimension neither the caller nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` from the caller's ``hand``, else the connector: tip_reach_m (closed
+    fingertips past the tool centre along the approach) from robot.describe_gripper's
+    finger.reach_m when finger.stated, max_opening_m from its width_fit.at_open_m / span_m,
+    surface_z from robot.describe_workspace. Raises HandGeometryUnknown naming the rest."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need if k != "surface_z"):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: gripper not described (%s)", __name__, exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    if "surface_z" in need and "surface_z" not in got:
+        try:
+            w = ctx.tool("robot.describe_workspace", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: workspace not described (%s)", __name__, exc)
+            w = {}
+        if w.get("surface_z") is not None:
+            got["surface_z"] = float(w["surface_z"])
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not passed in hand and not stated by "
+            "robot.describe_gripper / robot.describe_workspace"
+        )
+    return {k: got[k] for k in need}
+
+
 def _ik_ok(ctx: NodeContext, p: np.ndarray, r: np.ndarray, on_arm: dict[str, Any]) -> bool:
     try:
         reply = ctx.tool(
@@ -603,6 +642,8 @@ def run(
     yaw_tolerance_deg: float = YAW_TOLERANCE_DEG,
     roll_limits: list[float] | None = None,
     arm_id: int = 0,
+    tip_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     if system not in PRESETS:
         raise ValueError(f"system must be one of {sorted(PRESETS)}, got {system!r}")
@@ -644,9 +685,15 @@ def run(
         else GRASP_DEPTH[system]
         + (ONE_WIDE_GRASP_DEPTH_EXTRA if system == "lego" and min(studs) == 1 else 0.0)
     )
-    grasp_p = np.array([seat[0], seat[1], top_z - depth + TIP_REACH])
+    given = {**(hand or {}), **({"tip_reach_m": tip_reach} if tip_reach is not None else {})}
+    try:
+        reach = _hand_geometry(ctx, arm.on_arm, given, "tip_reach_m")["tip_reach_m"]
+        unknown = ""
+    except HandGeometryUnknown as exc:
+        reach, unknown = 0.0, str(exc)
+    grasp_p = np.array([seat[0], seat[1], top_z - depth + reach])
     hover_z = float(grasp_p[2] + approach_height)
-    clear_z = float(top_z + TIP_REACH + approach_height)
+    clear_z = float(top_z + reach + approach_height)
 
     out: Output = {
         "route": "unreachable",
@@ -672,6 +719,9 @@ def run(
         out["route"], out["detail"] = route, detail
         out["attempt_log"] = "; ".join(log)
         return out
+
+    if unknown:
+        return finish("hand_geometry_unknown", f"nothing moved: {unknown}")
 
     def go(
         tool: str, p: np.ndarray, r: np.ndarray, fine: bool = False, check_rotation: bool = True

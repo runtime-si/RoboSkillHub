@@ -5,19 +5,18 @@ from-depth) and call again: a brick on its side needs one tip, an upside-down on
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any, TypedDict
 
 from gap import NodeContext
 
+logger = logging.getLogger(__name__)
+
 PRESETS: dict[str, dict[str, float]] = {
     "lego": {"stud_pitch": 0.008, "stud_height": 0.0017, "brick_height": 0.0096},
     "duplo": {"stud_pitch": 0.016, "stud_height": 0.0045, "brick_height": 0.0192},
 }
-TIP_REACH = 0.0102
-"""Closed fingertips below the TCP [m] (YAM linear_4310 / the LEGO station's hand)."""
-TCP_FLOOR = 0.014
-"""Lowest tool centre over the table a real YAM station accepts [m]."""
 PUSH_HEIGHT_FRACTION = 0.7
 """Push this far up the brick's current height: high enough to tip rather than slide it."""
 STANDOFF = 0.006
@@ -28,7 +27,7 @@ CLEARANCE = 0.04
 """Approach and leave this far above the push height [m]."""
 UP_DONE = 0.9
 REFUSALS = ("unreachable", "bad_speed_scale")
-ROUTES = ("tipped", "already_studs_up", "blocked")
+ROUTES = ("tipped", "already_studs_up", "blocked", "hand_geometry_unknown")
 
 
 class Output(TypedDict):
@@ -38,6 +37,47 @@ class Output(TypedDict):
     push_height: float
     travel: float
     tips_left: int
+
+
+class HandGeometryUnknown(Exception):
+    """A hand or station dimension neither the caller nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` from the caller's ``hand``, else the connector: tip_reach_m (closed
+    fingertips past the tool centre along the approach) from robot.describe_gripper's
+    finger.reach_m when finger.stated, max_opening_m from its width_fit.at_open_m / span_m,
+    surface_z from robot.describe_workspace. Raises HandGeometryUnknown naming the rest."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need if k != "surface_z"):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: gripper not described (%s)", __name__, exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    if "surface_z" in need and "surface_z" not in got:
+        try:
+            w = ctx.tool("robot.describe_workspace", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: workspace not described (%s)", __name__, exc)
+            w = {}
+        if w.get("surface_z") is not None:
+            got["surface_z"] = float(w["surface_z"])
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not passed in hand and not stated by "
+            "robot.describe_gripper / robot.describe_workspace"
+        )
+    return {k: got[k] for k in need}
 
 
 def _xyz(v: Any) -> list[float]:
@@ -58,11 +98,12 @@ def run(
     brick_position: dict[str, float],
     up_vector: dict[str, float],
     yaw_deg: float = 0.0,
-    table_height: float = 0.0,
+    table_height: float | None = None,
     brick_studs: list[int] | None = None,
     system: str = "lego",
     speed_m_s: float | None = None,
     lip_distance: float | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     if system not in PRESETS:
         raise ValueError(f"system must be one of {sorted(PRESETS)}, got {system!r}")
@@ -87,6 +128,13 @@ def run(
 
     if u[2] >= UP_DONE:
         return finish("already_studs_up", "the studs already point up")
+    given = {**(hand or {}), **({"surface_z": table_height} if table_height is not None else {})}
+    try:
+        geo = _hand_geometry(ctx, {}, given, "tip_reach_m", "surface_z")
+    except HandGeometryUnknown as exc:
+        return finish("hand_geometry_unknown", f"nothing moved: {exc}")
+    reach, table_height = geo["tip_reach_m"], geo["surface_z"]
+    floor = float((hand or {}).get("tcp_floor_m") or reach)
     yaw = math.radians(float(yaw_deg))
     if u[2] <= -UP_DONE:
         # Upside down: tip across the short (x) side onto a long side; the studs then point along the push.
@@ -102,8 +150,8 @@ def run(
         height = min(lx, ly) if abs(u[2]) < 0.5 else max(lx, ly)
     out["push_direction"] = {"x": d[0], "y": d[1], "z": 0.0}
     push_h = PUSH_HEIGHT_FRACTION * height
-    tcp_z = max(table_height + push_h + TIP_REACH, table_height + TCP_FLOOR)
-    out["push_height"] = tcp_z - TIP_REACH - table_height
+    tcp_z = max(table_height + push_h + reach, table_height + floor)
+    out["push_height"] = tcp_z - reach - table_height
     start = (c[0] - d[0] * (half + STANDOFF), c[1] - d[1] * (half + STANDOFF))
     travel = 2 * half + STANDOFF + OVERTRAVEL
     if lip_distance is not None:

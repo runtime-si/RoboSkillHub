@@ -77,10 +77,6 @@ ONE_WIDE_GRASP_DEPTH_EXTRA = 0.001
 """How far under the brick's top the fingertips are when no box of the held
 brick is given [m]: BrickSim's GRASP_DEPTH (6 mm for 1-wide bricks)."""
 
-TIP_REACH = 0.0102
-"""How far closed linear_4310 fingertips reach below the tool centre [m]
-(the YAM station's gripper), for the hang when no held box is given."""
-
 ALIGN_TOLERANCE = 0.0005
 """How close in the plane the hand must read back over its hover before it
 descends [m]. BrickSim's descent gate is 2 cm (ASSEMBLY_XY_TOL) and it folds the
@@ -243,7 +239,15 @@ STUD_MARGIN = 0.0008
 REFUSALS = ("unreachable", "bad_speed_scale")
 """Routed outcomes that mean a move was refused, not stopped."""
 
-ROUTES = ("seated", "not_seated", "misaligned", "not_holding", "unverified", "unreachable")
+ROUTES = (
+    "seated",
+    "not_seated",
+    "misaligned",
+    "not_holding",
+    "unverified",
+    "unreachable",
+    "hand_geometry_unknown",
+)
 
 
 class Output(TypedDict):
@@ -420,6 +424,47 @@ class _Arm:
         return p, r
 
 
+class HandGeometryUnknown(Exception):
+    """A hand or station dimension neither the caller nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` from the caller's ``hand``, else the connector: tip_reach_m (closed
+    fingertips past the tool centre along the approach) from robot.describe_gripper's
+    finger.reach_m when finger.stated, max_opening_m from its width_fit.at_open_m / span_m,
+    surface_z from robot.describe_workspace. Raises HandGeometryUnknown naming the rest."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need if k != "surface_z"):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: gripper not described (%s)", __name__, exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    if "surface_z" in need and "surface_z" not in got:
+        try:
+            w = ctx.tool("robot.describe_workspace", **on_arm) or {}
+        except Exception as exc:
+            logger.info("%s: workspace not described (%s)", __name__, exc)
+            w = {}
+        if w.get("surface_z") is not None:
+            got["surface_z"] = float(w["surface_z"])
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not passed in hand and not stated by "
+            "robot.describe_gripper / robot.describe_workspace"
+        )
+    return {k: got[k] for k in need}
+
+
 def _brick_axes(obb: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, float, float, float]:
     """The held box's horizontal axes (x, y, unit, in the plane), their full
     lengths, and its lowest corner's z."""
@@ -469,6 +514,8 @@ def run(
     check_reach: bool = True,
     reach_tolerance: float = REACH_TOLERANCE,
     arm_id: int = 0,
+    tip_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     if strategy not in ("straight", "tilt"):
         raise ValueError(f"strategy must be 'straight' or 'tilt', got {strategy!r}")
@@ -523,7 +570,12 @@ def run(
         bx = np.array([math.cos(yaw), math.sin(yaw), 0.0])
         by = np.array([-bx[1], bx[0], 0.0])
         depth = GRASP_DEPTH + (ONE_WIDE_GRASP_DEPTH_EXTRA if min(studs) == 1 else 0.0)
-        offset = np.array([0.0, 0.0, -(body_h + TIP_REACH - depth)])
+        given = {**(hand or {}), **({"tip_reach_m": tip_reach} if tip_reach is not None else {})}
+        try:
+            reach = _hand_geometry(ctx, arm.on_arm, given, "tip_reach_m")["tip_reach_m"]
+        except HandGeometryUnknown as exc:
+            return finish("hand_geometry_unknown", f"no held_obb, so the hang needs {exc}")
+        offset = np.array([0.0, 0.0, -(body_h + reach - depth)])
     studs_xy = [
         int(brick_studs[0]) if brick_studs else max(1, round((len_x + 2 * FOOTPRINT_PLAY) / pitch)),
         int(brick_studs[1]) if brick_studs else max(1, round((len_y + 2 * FOOTPRINT_PLAY) / pitch)),

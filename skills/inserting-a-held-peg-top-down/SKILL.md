@@ -26,7 +26,7 @@ metadata:
       code: composed from hub skills inserting-a-peg-with-pose-refinement (ManiSkill, Apache-2.0), searching-insertion-spiral, pressing-in-with-guarded-push (o2ac, BSD-3-Clause) and correcting-insertion-offset-from-port-opening (Apache-2.0); new code is this repository's
       upstream_license: Apache-2.0
 gap:
-  requires: {connector: [robot.move_cartesian_until_contact]}
+  requires: {connector: [robot.move_cartesian_until_contact, robot.describe_gripper]}
   allowed_tools:
     - robot.get_ee_pose
     - robot.get_observation
@@ -36,6 +36,7 @@ gap:
     - robot.solve_ik
     - robot.open_gripper
     - robot.close_gripper
+    - robot.describe_gripper
   # Inputs (not listed: gap has no open-dict type here; each is a dict or its JSON text,
   # wired from a script node):
   # held {arm: "right", T_TCP_object: Se3Pose, tip_offset_m, axis_tilt_deg, sigma_mm} (the
@@ -65,6 +66,7 @@ gap:
     slipped_in_grip: The hand reached the target depth but the probe found the peg's top more than slip_tolerance higher than expected - the peg slid up the fingers and the tip is short (tip_depth); the hand is open and backed out.
     unverified: The hand reached the depth but the top probe could not tell - no peg length, release or probe turned off, the probe start out of reach, or no top within 12 mm of where it should be (the peg fell over, or went further than the hand); open and backed out unless release is false.
     unreachable: A move was refused or out of reach by the IK preview, the hand's pose could not be read, the hole's axis is more than 30 deg off straight down, or a sibling skill is not installed (raised; on_error).
+    hand_geometry_unknown: The fingertip reach (tip_reach_m) is neither passed (finger_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
   canonical_scripts:
     - insert_held_peg: scripts/insert_held_peg.py
   examples:
@@ -113,8 +115,12 @@ root), and adds the parts a held, top-down peg needs:
   `diameter_m`, `depth_m`, `chamfer_m` (optional; the tilt try needs >= 0.3 mm).
 - `peg`: `length_m`, `diameter_m`, `axis_in_object` ([0, 0, 1]), `tip_end`
   ("+z" / "-z"). Without `length_m` the top cannot be probed: `unverified`.
+- `finger_reach` or `hand.tip_reach_m`: how far the closed fingertips reach past
+  the tool centre; else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on
+  a YAM linear_4310, for example); with neither, `hand_geometry_unknown`.
 - `insert_depth` (default: hole depth less 2 mm, capped so the tool centre
-  stays `finger_clear` (15 mm) over the mouth), `enter_depth` (4 mm),
+  stays `finger_clear` over the mouth: by default the fingertip reach + 5 mm),
+  `enter_depth` (4 mm),
   `mouth_band` (3 mm), `depth_tolerance` (2 mm), `slip_tolerance` (2 mm),
   `max_lag` (4 mm), `camera` (default: a wrist camera of the holding arm),
   `use_camera`, `cam_steps` (6), `max_probes` (37), `tilt_deg` (3),
