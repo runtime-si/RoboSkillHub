@@ -586,3 +586,34 @@ def test_every_route_is_declared_in_the_example():
     md = (SKILL_DIR / "SKILL.md").read_text()
     for r in routes:
         assert f"    {r}:" in md
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    world = World(tiles=[*_row(2), Tile(*STAGED)])
+    ctx = world.ctx()
+    ctx._responses["robot.describe_gripper"] = {"span_m": SPAN}
+    out = script.run(ctx, table_z=TABLE, slot=SLOTS[2], tile=slot(*STAGED), neighbours=SLOTS[:2])
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert not [
+        c
+        for c in ctx.calls
+        if c.tool
+        in (
+            "robot.go_to_pose",
+            "robot.go_to_pose_cartesian",
+            "robot.set_grip",
+            "robot.close_gripper",
+        )
+    ]
+    world = World(tiles=[*_row(2), Tile(*STAGED)])
+    ctx = world.ctx()
+    ctx._responses["robot.describe_gripper"] = {"span_m": SPAN}
+    out = script.run(
+        ctx,
+        table_z=TABLE,
+        slot=SLOTS[2],
+        tile=slot(*STAGED),
+        neighbours=SLOTS[:2],
+        hand={"finger": {"reach_m": REACH}},
+    )
+    assert out["route"] == "placed", out["detail"]

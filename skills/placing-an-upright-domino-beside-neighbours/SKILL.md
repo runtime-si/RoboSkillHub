@@ -67,6 +67,7 @@ gap:
     fell: Released, the neighbours stand, but the placed tile does not stand at the slot - its top is low (lying, leaning hard), more than 8 mm off the slot (leaning, misplaced), or nothing is there.
     unverified: Released and retreated, but no camera saw the slot whole and unoccluded (the hand in the way, no depth, outside every image).
     unreachable: Nothing was released - the slot is so close to a neighbour that an open finger would touch it, the grasp height is outside what the fingertips can do, a grasp or release pose failed the IK preview, a move was refused, the jaws stayed turned off the tile, or the descent to the slot stopped high (lifted back); `detail` says whether the tile is still held. Also a refused retreat after the release (`released` true).
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
     not_holding: The grasp closed on nothing or not across the tile, the descent to the tile stopped on it, or the jaws read empty over the slot (dropped in transit); nothing was placed.
   canonical_scripts:
     - place_domino: scripts/place_domino.py
@@ -145,6 +146,10 @@ next slot, and do not touch the ones already up.
 - `yaw_tolerance_deg` (4), `roll_limits` (the YAM's joint 6, +-2.0944 rad),
   `reach_tolerance` (0.015 m), `descent_tolerance` (0.006 m), `check_reach`
   (true), `arm_id` (0; passed only when nonzero).
+- `hand` (the hand's geometry in robot.describe_gripper's fields, e.g.
+  `{finger: {reach_m: 0.0102}}` for a YAM linear_4310; what it states overrides
+  the connector's description, and with neither the skill routes
+  `hand_geometry_unknown`).
 
 ## Outputs
 
@@ -203,8 +208,9 @@ domino above 0.080 m (on a 0.15 m tile). Here:
 - **`GRASP_HEIGHT = 0.030` m, `GRASP_BAND = (0.015, 0.046)`, `MIN_BITE =
   0.010` m**: the sweep below; the floor is a real YAM station's (it refuses a
   tool centre under 14 mm over its table).
-- **`TIP_REACH = 0.0102` m**: linear_4310 fingertips under the tool centre,
-  when `robot.describe_gripper` does not say.
+- **The fingertips' reach under the tool centre** is the robot's: the `hand`
+  input, else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on a YAM
+  linear_4310). With neither the skill routes `hand_geometry_unknown`.
 - **`GRIP_CLEARANCE = RELEASE_CLEARANCE = 0.004` m**: upstream's 8 mm
   `_RELEASE_CLEAR_SLACK`, half a side.
 - **`RELEASE_GAP = 0.0015` m**: under a servo's 4 mm arrival bound.

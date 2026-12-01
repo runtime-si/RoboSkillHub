@@ -368,6 +368,17 @@ def test_stale_or_orientationless_neighbour_or_holding_evidence_rejected():
     assert place_upright(r, ctx)["failure_type"] == "precondition_unmet"
 
 
+def test_unknown_fingertip_reach_rejected_not_assumed():
+    ctx = FakeTaskContext()
+    r = request(ctx)
+    r["hand"] = {"max_open_width_m": 0.094}
+    out = place_upright(r, ctx)
+    assert out["status"] == "rejected" and out["failure"]["code"] == "hand_geometry_unknown"
+    assert "tip_reach_m" in out["failure"]["detail"] and not ctx.calls
+    r["hand"] = {"finger": {"reach_m": 0.0102}}
+    assert place_upright(r, ctx)["status"] != "rejected"
+
+
 def test_tilted_or_floating_target_rejected():
     ctx = FakeTaskContext()
     r = request(ctx)

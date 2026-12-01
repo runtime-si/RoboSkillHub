@@ -990,3 +990,27 @@ def test_handover_without_a_helper_is_unreachable(script):
     out = joint_stand(script, arm, verify=False, strategy="handover", helper_arm_id=0)
     assert out["route"] == "unreachable" and "helper" in out["detail"]
     assert not out["picked"]
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    arm = Arm(script)
+    ctx = arm.ctx(gripper=False)
+    out = script.run(
+        ctx,
+        table_z=TABLE_Z,
+        tile_center=TILE,
+        long_axis={"x": 1.0, "y": 0.0, "z": 0.0},
+        strategy="pose_pitch",
+    )
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert not [
+        c
+        for c in ctx.calls
+        if c.tool
+        in (
+            "robot.go_to_pose",
+            "robot.go_to_pose_cartesian",
+            "robot.set_grip",
+            "robot.close_gripper",
+        )
+    ]

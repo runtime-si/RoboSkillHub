@@ -20,6 +20,6 @@
     }
   },
   "edges": [["START", "grasp"], ["grasp", "END"]],
-  "exit": {"router_field": "route", "success_values": ["grasped", "missed"]},
+  "exit": {"router_field": "route", "success_values": ["grasped", "missed", "hand_geometry_unknown"]},
   "on_error": "unreachable"
 }

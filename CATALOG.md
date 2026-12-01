@@ -2258,6 +2258,7 @@ Grasps a cable by the rigid plug at its end rather than by its thin jacket - fin
   - `grasped`: The jaws closed on the plug (the gap no more than width_slack, 4 mm, under the plug's width) and still read so after the 4 cm test lift; with a plug_description the plug was also seen at least min_rise (2 cm) up in the hand (lift_checked true). The hand is left lifted, closed on the plug.
   - `missed`: The descent stopped on the plug or the cable, the jaws closed to their stop or under the plug's width (the jacket or the plug's edge taken), closed further with the lift (the plug slipped out), or the camera saw the plug stay down; the hand opened and stands over the plug. Re-perceive before another try.
   - `unreachable`: The plug is not resting flat on the table, the fingertips at the tool-centre floor would stand over the plug's mid-height, the plug is wider than the hand opens, no wrist solution reaches it (IK preview), or a rise, the approach, the wrist turn or the descent was refused; `detail` says which.
+  - `hand_geometry_unknown`: A hand or station value the grasp needs is unknown - neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`), or neither `table_z` nor robot.describe_workspace gives the table (`surface_z`); `detail` names the missing field and nothing moved.
 
 ### grasping-a-cable-lying-flat
 
@@ -2273,6 +2274,7 @@ Grasps a thin cable lying flat on a table - top-down over a point on its centrel
   - `grasped`: The jaws closed short of their closed stop and, with a cable_description, the cable beside the fingers was seen to rise at least min_rise (7 mm) with the test lift (lift_checked true); without one it is judged by the jaw gap alone (lift_checked false), which on a real YAM does not tell a cable caught on the fingertips from a held one. The hand is left lifted, closed.
   - `missed`: The jaws closed to their stop, or the cable beside the fingers did not rise with the hand; the hand opened and stands over the cable.
   - `unreachable`: The cable does not lie flat at the grasp point, the depth the fingertips need is under the tool-centre floor (min_tool_height), no wrist solution reaches the grasp pose (IK preview), or a rise, the approach, the wrist turn or the descent was refused; `detail` says which.
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
 
 ### grasping-by-wrist-camera-servoing
 
@@ -2653,6 +2655,7 @@ Takes the next domino out of a slotted loading rack, where tiles stand one per s
   - `hand_full`: The jaws already read a tile's width before anything moved (a tile from an earlier step still in the hand); nothing moved - place it or set it down first.
   - `not_seen`: No full slot was seen and some slots were not (no camera saw them whole and unoccluded, also after `look_pose`), and no `occupied` list covers them.
   - `unreachable`: Nothing was picked - every full slot has a standing neighbour where an open finger goes (a rack pitch under 19.8 mm for a 7.5 mm tile), no grasp height clears the walls and keeps 10 mm of tile above the fingertips, the grasp failed the IK preview for both wrist solutions, a move was refused, or the jaws stayed turned off the tile; also a refused rise after the pick (still holding).
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
   - `invalid_input`: A rack without slots, a pitch or slot count that is not positive, a wall as high as the tile, an unknown order, an `occupied` list of the wrong length or a `slot_index` past the rack.
 
 ### placing-an-upright-domino-beside-neighbours
@@ -2671,6 +2674,7 @@ Picks a standing domino top-down and sets it upright at a slot in a row without 
   - `fell`: Released, the neighbours stand, but the placed tile does not stand at the slot - its top is low (lying, leaning hard), more than 8 mm off the slot (leaning, misplaced), or nothing is there.
   - `unverified`: Released and retreated, but no camera saw the slot whole and unoccluded (the hand in the way, no depth, outside every image).
   - `unreachable`: Nothing was released - the slot is so close to a neighbour that an open finger would touch it, the grasp height is outside what the fingertips can do, a grasp or release pose failed the IK preview, a move was refused, the jaws stayed turned off the tile, or the descent to the slot stopped high (lifted back); `detail` says whether the tile is still held. Also a refused retreat after the release (`released` true).
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
   - `not_holding`: The grasp closed on nothing or not across the tile, the descent to the tile stopped on it, or the jaws read empty over the slot (dropped in transit); nothing was placed.
 
 ### placing-held-feature
@@ -2901,6 +2905,7 @@ Puts a standing domino back into an empty slot of a slotted loading rack, so pic
   - `hand_full`: A tile to pick was given but the jaws already read a tile's width; nothing moved.
   - `not_seen`: No camera saw the rack, or no empty slot among those seen while some were not.
   - `unreachable`: Nothing was put in - every empty slot has a standing neighbour where an open finger goes, no grasp height clears the walls, an IK preview or a move failed, or the jaws stayed turned; `detail` says whether the tile is still held.
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
   - `invalid_input`: A rack without slots, a wall as high as the tile, an unknown order, a slot_index past the rack, or no tile and no grasp_height (also the route of a raised error).
 
 ### regrasping-a-brick-to-turn-studs-up
@@ -3131,6 +3136,7 @@ Stands a flat-lying domino upright so a top-down pick can take it. Default strat
   - `ungraspable`: Nothing was lifted - the descent to the tile stopped high (a fingertip on it, or it is not where it was seen), the jaws closed on nothing or not across its width, or the grasp height leaves the fingertips over the tile.
   - `dropped`: The tile was picked, then the jaws read empty or not across it (after the lift, during a pitch, at the handover point, after the helper took it).
   - `unreachable`: A preview, move or turn was refused before the release - no handover point both arms reach, the helper's jaws not across the thickness, no room on a last joint, a chained IK step that would jump a joint by more than pitch_joint_jump, no spot where a single-arm strategy reaches the upright hand - or the retreat after the release. `detail` says which hand still holds the tile.
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
 
 ### straightening-a-cable-toward-a-target-curve
 
@@ -3211,6 +3217,7 @@ Topples the first domino of a standing line so the chain runs - closes the hand 
   - `blocked`: The descent behind the tile stopped high (something stands where the hand comes down; lifted back), or the stroke was held - it timed out or ended more than 5 mm short of its end - before the blade reached the tipping travel (a tile that does not give, or the arm at a limit); the hand backed off and rose.
   - `unverified`: The stroke ran, but no camera saw the slot whole and unoccluded after the push; `pushed` says whether the blade reached the tipping travel.
   - `unreachable`: Nothing was pushed - the contact height is outside its band, the stroke would reach the next tile (the line is too tight to push the first tile alone) or the hand would come down on the tile behind, the stroke's start or end failed the IK preview for both wrist solutions, or a move before the stroke was refused.
+  - `hand_geometry_unknown`: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
 
 ### trying-arms-in-fallback-order
 

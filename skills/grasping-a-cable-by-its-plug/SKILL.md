@@ -61,6 +61,7 @@ gap:
     grasped: The jaws closed on the plug (the gap no more than width_slack, 4 mm, under the plug's width) and still read so after the 4 cm test lift; with a plug_description the plug was also seen at least min_rise (2 cm) up in the hand (lift_checked true). The hand is left lifted, closed on the plug.
     missed: The descent stopped on the plug or the cable, the jaws closed to their stop or under the plug's width (the jacket or the plug's edge taken), closed further with the lift (the plug slipped out), or the camera saw the plug stay down; the hand opened and stands over the plug. Re-perceive before another try.
     unreachable: The plug is not resting flat on the table, the fingertips at the tool-centre floor would stand over the plug's mid-height, the plug is wider than the hand opens, no wrist solution reaches it (IK preview), or a rise, the approach, the wrist turn or the descent was refused; `detail` says which.
+    hand_geometry_unknown: A hand or station value the grasp needs is unknown - neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`), or neither `table_z` nor robot.describe_workspace gives the table (`surface_z`); `detail` names the missing field and nothing moved.
   canonical_scripts:
     - grasp_plug: scripts/grasp_plug.py
   examples:
@@ -136,6 +137,10 @@ held the way it will be plugged in.
   `min_tool_height`, `lift_height`, `width_slack`, `min_rise`,
   `reach_tolerance`, `check_reach`, `roll_limits` (the YAM's joint 6),
   `arm_id` (0; passed only when nonzero).
+- `hand` (the hand's geometry in robot.describe_gripper's fields, e.g.
+  `{finger: {reach_m: 0.0102}}` for a YAM linear_4310; what it states overrides
+  the connector's description, and with neither the skill routes
+  `hand_geometry_unknown`).
 
 ## Required end states
 

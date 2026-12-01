@@ -507,7 +507,35 @@ def test_arm_id_is_passed_only_when_nonzero(script):
 def test_the_example_declares_every_route(script):
     example = json.loads((SKILL_DIR / "examples" / "canonical_subgraph.json").read_text())
     declared = set(example["exit"]["success_values"]) | {example["on_error"]}
-    assert declared == {"triggered", "no_contact", "blocked", "unverified", "unreachable"}
+    assert declared == {
+        "triggered",
+        "no_contact",
+        "blocked",
+        "unverified",
+        "unreachable",
+        "hand_geometry_unknown",
+    }
     text = (SKILL_DIR / "SKILL.md").read_text()
     for route in declared:
         assert f"    {route}:" in text
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    world = World(tiles=_line())
+    ctx = world.ctx()
+    ctx._responses["robot.describe_gripper"] = {}
+    out = script.run(ctx, table_z=TABLE, slots=SLOTS, slot_index=0)
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert not [
+        c
+        for c in ctx.calls
+        if c.tool
+        in (
+            "robot.go_to_pose",
+            "robot.go_to_pose_cartesian",
+            "robot.set_grip",
+            "robot.close_gripper",
+        )
+    ]
+    out = _push(script, World(tiles=_line()), hand={"tip_reach_m": REACH})
+    assert out["route"] != "hand_geometry_unknown", out["detail"]

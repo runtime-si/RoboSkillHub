@@ -24,7 +24,7 @@
   "edges": [["START", "stand"], ["stand", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["standing", "fell", "unverified", "ungraspable", "dropped"]
+    "success_values": ["standing", "fell", "unverified", "ungraspable", "dropped", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

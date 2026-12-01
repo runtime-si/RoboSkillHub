@@ -62,6 +62,7 @@ gap:
     blocked: The descent behind the tile stopped high (something stands where the hand comes down; lifted back), or the stroke was held - it timed out or ended more than 5 mm short of its end - before the blade reached the tipping travel (a tile that does not give, or the arm at a limit); the hand backed off and rose.
     unverified: The stroke ran, but no camera saw the slot whole and unoccluded after the push; `pushed` says whether the blade reached the tipping travel.
     unreachable: Nothing was pushed - the contact height is outside its band, the stroke would reach the next tile (the line is too tight to push the first tile alone) or the hand would come down on the tile behind, the stroke's start or end failed the IK preview for both wrist solutions, or a move before the stroke was refused.
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
   canonical_scripts:
     - trigger_domino: scripts/trigger_domino.py
   examples:
@@ -137,6 +138,10 @@ The whole chain is not judged here; record the overhead clip from
 - `verify` (true), `camera_name` (""), `park_pose` (default the start pose).
 - `reach_tolerance` (0.015 m), `check_reach` (true), `arm_id` (0; passed only
   when nonzero).
+- `hand` (the hand's geometry in robot.describe_gripper's fields, e.g.
+  `{finger: {reach_m: 0.0102}}` for a YAM linear_4310; what it states overrides
+  the connector's description, and with neither the skill routes
+  `hand_geometry_unknown`).
 
 ## Outputs
 
@@ -210,9 +215,11 @@ against PyBullet's state. Here:
 - **`SPEED_SCALE = 0.25`**: a slow stroke; in the twin a 21 mm stroke ran at
   0.027 m/s at 0.1, about 0.05 m/s at 0.25 and 0.067 m/s at 0.5 and 1.0 (the
   stroke is too short to reach the servo's cruise speed).
-- **`TIP_REACH = 0.0102` m**, **`MIN_TOOL_HEIGHT = 0.015` m**: the
-  linear_4310's fingertips under the tool centre; a real YAM station refuses
-  a tool centre under 14 mm over its table.
+- **The fingertips' reach under the tool centre** is the robot's: the `hand`
+  input, else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on a YAM
+  linear_4310). With neither the skill routes `hand_geometry_unknown`.
+- **`MIN_TOOL_HEIGHT = 0.015` m**: a real YAM station refuses a tool centre
+  under 14 mm over its table.
 - The depth judge's constants (10 mm / 8 mm / 6 mm / 15 mm / a quarter) are
   placing-an-upright-domino-beside-neighbours'.
 

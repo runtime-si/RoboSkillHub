@@ -452,4 +452,33 @@ def test_example_declares_every_route(script):
     )
     graph = json.loads(example.read_text())
     declared = set(graph["exit"]["success_values"]) | {graph["on_error"]}
-    assert declared == {"grasped", "missed", "unreachable"}
+    assert declared == {"grasped", "missed", "unreachable", "hand_geometry_unknown"}
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    arm = Arm()
+    ctx = arm.ctx()
+    ctx._responses["robot.describe_gripper"] = {"span_m": SPAN}
+    out = script.run(ctx, centerline=CABLE, table_z=0.0, min_tool_height=0.005)
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert not [
+        c
+        for c in ctx.calls
+        if c.tool
+        in (
+            "robot.go_to_pose",
+            "robot.go_to_pose_cartesian",
+            "robot.set_grip",
+            "robot.close_gripper",
+        )
+    ]
+    ctx = Arm().ctx()
+    ctx._responses["robot.describe_gripper"] = {"span_m": SPAN}
+    out = script.run(
+        ctx,
+        centerline=CABLE,
+        table_z=0.0,
+        min_tool_height=0.005,
+        hand={"finger": {"reach_m": REACH}},
+    )
+    assert out["route"] == "grasped", out["detail"]
