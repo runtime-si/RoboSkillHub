@@ -253,3 +253,21 @@ def test_no_receiver_grasp_when_only_the_giver_axis_fits(ho):
     out = ho.run(FakeContext(two.tools()), object_obb=two.obb)
     assert out["route"] == "no_clearance" and "overlap the giver" in out["detail"]
     assert not two.goes and ("open", 0) not in two.log
+
+
+def test_giver_turns_its_jaws_towards_the_receiver(ho):
+    # the giver closes across world x; the receiver stands 0.3 m off in -y: a quarter turn first
+    two = Held()
+    tools = two.tools()
+    giver_pose = tools["robot.get_ee_pose"]
+    tools["robot.get_ee_pose"] = lambda arm_id=0, **_: (
+        {"pose": {"position": {"x": 0.3, "y": -0.2, "z": 0.25}, "rotation": DOWN}}
+        if arm_id == 1
+        else giver_pose()
+    )
+    assert abs(ho.presentation_yaw(FakeContext(tools), two.obb, 0, 1)) == pytest.approx(90.0)
+    out = ho.run(FakeContext(tools), object_obb=two.obb)
+    assert abs(out["present_yaw_deg"]) == pytest.approx(90.0) and two.goes[0][0] == 0
+    assert "turned the object" in out["detail"]
+    out = ho.run(FakeContext(tools), object_obb=two.obb, present=False)
+    assert out["present_yaw_deg"] == 0.0

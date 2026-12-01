@@ -38,6 +38,14 @@ predicted to keep and its arms read at the grasp before it closes [m]. tuned_on:
 cross-arm collisions on: without it two of four handed_over runs closed with the arms' meshes
 0.1 and 0.3 mm apart."""
 
+MODEL_GAP = 0.005
+"""Added to ``margin`` for every capsule reading: the capsules read more clearance than the arms'
+meshes have. tuned_on: YAM station twin, capsules 9-13 mm where the mesh gap polled at the grasp
+was 4.8-6.3 mm."""
+
+PRESENT_FRACTIONS = (1.0, 0.5)
+"""Fractions of the presentation turn tried before the giver keeps its yaw (no IK for the full turn)."""
+
 SWEEP = 3
 """Receiver jaw openings checked from open down to the expected closed opening: its fingertips
 sweep towards the giver's while it closes. tuned_on: YAM station twin, where the arms read 18 and
@@ -64,6 +72,7 @@ class Output(TypedDict):
     giver_grip: float
     handover_shift_m: float
     approach_yaw_deg: float
+    present_yaw_deg: float
     min_clearance_m: float
 
 
@@ -242,6 +251,23 @@ def boxes_overlap(b1, b2, gap: float = 0.0) -> bool:
     return True
 
 
+def presentation_yaw(ctx, object_obb: dict[str, Any], giver_arm: int, receiver_arm: int) -> float:
+    """The turn about the vertical [deg, -90..90] that points the giver's closing axis at the
+    receiver's tool centre, so the receiver comes in along it from the side away from the giver's
+    wrist and closes square to the giver's jaws."""
+    g = {"arm_id": int(giver_arm)} if giver_arm else {}
+    r = {"arm_id": int(receiver_arm)} if receiver_arm else {}
+    ref = ctx.tool("robot.grasp_frame", close_heading_deg=0.0, **g)
+    c_loc = _quat_mat(ref["rotation"]).T @ np.array([float(ref["close_axis"][k]) for k in "xyz"])
+    g_close = _quat_mat(_pose(ctx.tool("robot.get_ee_pose", **g))["rotation"]) @ c_loc
+    centre = np.array([float(object_obb["center"][k]) for k in "xyz"])
+    towards = centre - _xyz(_pose(ctx.tool("robot.get_ee_pose", **r)))
+    if math.hypot(g_close[0], g_close[1]) < 0.3 or math.hypot(towards[0], towards[1]) < 1e-6:
+        return 0.0
+    d = math.degrees(math.atan2(towards[1], towards[0]) - math.atan2(g_close[1], g_close[0]))
+    return (d + 90.0) % 180.0 - 90.0
+
+
 def plan_receiver_grasp(
     ctx, object_obb: dict[str, Any], giver_arm: int, receiver_arm: int, ik
 ) -> dict[str, Any]:
@@ -352,12 +378,15 @@ def run(
     margin: float = MARGIN,
     closed_grip: float = -1.0,
     object_obb: dict[str, Any] | None = None,
+    present: bool = True,
 ) -> Output:
     """receiver_pose: the receiver's grasp pose on the held object (from a handover planner such as
     handing-over-between-arms); approach_axis: the receiver's approach direction (default its tool z);
     closed_grip: the receiver's expected jaw opening on the object (default: the giver's, which
     holds the same object); object_obb: the held object's box where it is now - when given, the
-    receiver's grasp is planned here (plan_receiver_grasp) and receiver_pose / approach_axis are not used."""
+    receiver's grasp is planned here (plan_receiver_grasp) and receiver_pose / approach_axis are not used;
+    present: with object_obb, the giver first turns the object about the vertical so its jaws' closing
+    axis points at the receiver (presentation_yaw)."""
     if int(giver_arm) == int(receiver_arm):
         raise ValueError("giver_arm and receiver_arm must differ")
     g = {"arm_id": int(giver_arm)} if giver_arm else {}
@@ -369,6 +398,7 @@ def run(
         "giver_grip": -1.0,
         "handover_shift_m": 0.0,
         "approach_yaw_deg": 0.0,
+        "present_yaw_deg": 0.0,
         "min_clearance_m": math.nan,
     }
     notes: list[str] = []
@@ -413,6 +443,25 @@ def run(
         return finish(
             "dropped", f"the giver's jaws read {out['giver_grip']:.2f}: nothing to hand over"
         )
+    if object_obb is not None and present:
+        turn = presentation_yaw(ctx, object_obb, giver_arm, receiver_arm)
+        gp = _pose(ctx.tool("robot.get_ee_pose", **g))
+        centre = np.array([float(object_obb["center"][k]) for k in "xyz"])
+        for frac in PRESENT_FRACTIONS if abs(turn) >= 5.0 else ():
+            y = turn * frac
+            p, rot = centre + _rz(_xyz(gp) - centre, y), _yawed(gp["rotation"], y)
+            if not reachable(g, p, rot):
+                continue
+            why = go(g, p, rot, "giver presentation turn")
+            if why:
+                notes.append(why)
+                go(g, _xyz(gp), gp["rotation"], "giver back from the presentation turn")
+                continue
+            q = object_obb.get("orientation") or {"w": 1, "x": 0, "y": 0, "z": 0}
+            object_obb = {**object_obb, "orientation": _yawed(q, y)}
+            out["present_yaw_deg"] = float(y)
+            notes.append(f"giver turned the object {y:+.0f} deg to face its jaws to the receiver")
+            break
     if object_obb is not None:
         plan = plan_receiver_grasp(
             ctx, object_obb, giver_arm, receiver_arm, lambda arm, p, rot: reachable(arm, p, rot)
@@ -467,6 +516,7 @@ def run(
     # `margin`, and read clear again at the grasp before the receiver closes; else it backs off
     # and comes in along the next approach.
     closed = float(closed_grip) if closed_grip >= 0 else out["giver_grip"]
+    need = margin + MODEL_GAP
     ctx.tool("robot.open_gripper", **r)
     tried, why_not, chosen = 0, [], None
     for yaw in YAWS_DEG:
@@ -483,7 +533,7 @@ def run(
             # No IK along a straight line to the pre-grasp: predict that leg as a joint move.
             legs[0] = {**legs[0], "joint": True}
             predicted, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), legs, closed)
-        if not predicted >= margin:
+        if not predicted >= need:
             why_not.append(f"yaw {yaw:+.0f}: predicted {predicted * 1e3:.1f} mm ({where})")
             continue
         tried += 1
@@ -495,7 +545,7 @@ def run(
             why_not.append(f"yaw {yaw:+.0f}: {why}")
             continue
         measured, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), None, closed)
-        if not measured >= margin:
+        if not measured >= need:
             go(r, pre, rot, "receiver back-out", "robot.go_to_pose_cartesian")
             why_not.append(f"yaw {yaw:+.0f}: read {measured * 1e3:.1f} mm at the grasp ({where})")
             continue
@@ -506,7 +556,7 @@ def run(
         moved = any(": predicted " in w or ": read " in w for w in why_not)
         return finish(
             "no_clearance" if moved else "unreachable",
-            f"no receiver approach kept {margin * 1e3:.0f} mm from the giver and reached "
+            f"no receiver approach kept {margin * 1e3:.0f} + {MODEL_GAP * 1e3:.0f} mm (capsules) from the giver and reached "
             f"({'; '.join(why_not)}); the giver still holds",
         )
     if why_not:
