@@ -23,7 +23,7 @@ metadata:
       code: https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/skills/plugging-a-cable-end
       upstream_license: Apache-2.0
 gap:
-  requires: {connector: [cable.plan_support, robot.grasp_frame, robot.set_grip, robot.wait_steps]}
+  requires: {connector: [cable.plan_support, robot.grasp_frame, robot.set_grip, robot.wait_steps, robot.describe_gripper]}
   allowed_tools:
     - robot.get_observation
     - robot.get_ee_pose
@@ -33,9 +33,11 @@ gap:
     - cable.plan_support
     - robot.set_grip
     - robot.wait_steps
+    - robot.describe_gripper
   exit_conditions:
     plugged: The delivering hand reached the port mouth and opened; `detail` says whether it got there routed or on the diagonal.
     unplugged: No centreline or stations, no port in view, no support hand identified, the mouth unreachable at every height, or a tool raised on the carry; `detail` says which.
+    hand_geometry_unknown: No `grip_open_m` was given and robot.describe_gripper states no `span_m` for the delivering hand, so the opening at the mouth is unknown; `detail` names the field and nothing moved.
   required_inputs:
     scene: string
     prior: string
@@ -81,7 +83,9 @@ both arithmetic over the hand's own colliders. It also needs
 measured axes — a literal quaternion is a half turn out on a hand whose
 approach axis is not tool-local +z), `robot.set_grip` and `robot.wait_steps`.
 The generic connector registers none of the four, which is why the bundle is
-`sim-only` today.
+`sim-only` today. Without a `grip_open_m` input it reads
+`robot.describe_gripper` on the delivering hand and opens it to half its
+`span_m`.
 
 ## Recommended subgraph state flow
 
@@ -112,7 +116,7 @@ plug_port ──plugged──▶ verify
 | `scene` | JSON: `{"stations": [[x, y], ...]}` from the fixture survey |
 | `prior` | JSON: `[[x, y, z], ...]` (or a `Centerline` object whose `points` are that list) — the rod's last fitted centreline; its last node is the free end |
 | `arm_id` | the WORK arm; named in the refusal, never used to plug |
-| `grip_open_m` | the width the delivering hand opens to at the mouth |
+| `grip_open_m` | the width the delivering hand opens to at the mouth; by default half the delivering hand's `span_m` from `robot.describe_gripper` (0.0475 m on a YAM, for example), and with neither the exit is `hand_geometry_unknown` |
 
 Parameters with the weave bench's measured defaults: `block_query`
 (`"orange block"`), `block_score` (0.50), `block_min_px` (3400), `port_inset`
@@ -124,7 +128,8 @@ unused. Output `port` is the chosen block's world centroid as a JSON list
 
 ## Router field
 
-The script's exit is in its `exit` field (`plugged` / `unplugged`), not
+The script's exit is in its `exit` field (`plugged` / `unplugged` /
+`hand_geometry_unknown`), not
 `route`; `detail` carries the reason and whether the carry went routed or on
 the diagonal.
 
@@ -143,3 +148,4 @@ channel — that is the task's port clause to say.
 |---|---|
 | `plugged` | The hand reached the mouth and opened; `port` bound. |
 | `unplugged` | Refused, nothing in view, or the mouth unreachable; `detail` says which. |
+| `hand_geometry_unknown` | No `grip_open_m` and no described `span_m`; nothing moved. |

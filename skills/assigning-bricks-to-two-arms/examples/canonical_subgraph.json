@@ -25,7 +25,7 @@
   "edges": [["START", "assign"], ["assign", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["assignment_ready", "infeasible", "needs_support_arm"]
+    "success_values": ["assignment_ready", "infeasible", "needs_support_arm", "hand_geometry_unknown"]
   },
   "on_error": "infeasible"
 }

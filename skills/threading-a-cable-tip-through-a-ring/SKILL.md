@@ -60,6 +60,7 @@ gap:
     jammed: The tip did not get through - the push stopped short with the tip, as held, under min_past past the plane, or the camera saw the tip short of the plane after the push (held back or bent on the rim; the hand backed off to the pre-insert pose, still holding) - or the jaws closed to their stop before or during the push (cable_lost true; the cable slid out of the hand, nothing more is moved).
     misaligned: Before moving, the held end cannot pass the opening (it sags so far that aimed between its tip and the fingers it stands outside the opening, or the fingertips reach the ring before the tip gets min_past through, or the opening leaves no room for the cable); or the camera saw the tip past the plane on a line crossing it outside the ring. `detail` says which.
     unreachable: The jaws are at their closed stop at the start (nothing held), the hand is more than 35 deg off straight down, the ring's axis is vertical, no wrist solution reaches the pre-insert pose or the end of the push (IK preview), or a turn, carrying move or the push was refused.
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`); `detail` names the field and nothing moved.
   canonical_scripts:
     - thread_tip_through_ring: scripts/thread_tip_through_ring.py
   examples:
@@ -144,6 +145,10 @@ axis past it.
 - `camera` ("" skips the looks), `cable_description` ("cable").
 - `release` (false), `check_reach` (true), `reach_tolerance` (15 mm),
   `roll_limits` (the YAM's joint 6), `arm_id` (0; passed only when nonzero).
+- `hand` (the hand's geometry in robot.describe_gripper's fields, e.g.
+  `{finger: {reach_m: 0.0102}}` for a YAM linear_4310; what it states overrides
+  the connector's description, and with neither the skill routes
+  `hand_geometry_unknown`).
 
 ## Required end states
 

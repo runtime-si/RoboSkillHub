@@ -243,8 +243,8 @@ def run(
     scene: str = "",
     prior: str = "",
     arm_id: int = 0,
-    grip_open_m: float = 0.0475,
-    grip_close_m: float = 0.003,
+    grip_open_m: float | None = None,
+    grip_close_m: float | None = None,
     block_query: str = BLOCK_QUERY,
     block_score: float = BLOCK_SCORE,
     block_min_px: int = BLOCK_MIN_PX,
@@ -258,7 +258,8 @@ def run(
     ``[x, y, z]`` world points, or a ``Centerline`` object whose ``points``
     are that list. ``arm_id`` is the WORK arm and is only used as
     the name of what this node refuses to plug with; ``grip_open_m`` is the
-    width the delivering hand opens to. ``grip_close_m`` is accepted so a graph
+    width the delivering hand opens to, by default half the delivering hand's
+    ``span_m`` from robot.describe_gripper. ``grip_close_m`` is accepted so a graph
     can bind the same grip inputs to every crossing skill; nothing closes here.
     """
     del grip_close_m
@@ -356,6 +357,24 @@ def run(
         )
         return {"exit": "unplugged", "detail": "no support arm", "port": port_json}
     arm_id = int(support["arm_id"])
+    if grip_open_m is None:
+        try:
+            described = ctx.tool("robot.describe_gripper", arm_id=arm_id)
+        except Exception as exc:
+            print(f"[plug] no gripper description ({exc})", flush=True)
+            described = {}
+        span = (described or {}).get("span_m") if isinstance(described, dict) else None
+        if span is None or float(span) <= 0.0:
+            print("[plug] the delivering hand's opening is unknown; nothing moved", flush=True)
+            return {
+                "exit": "hand_geometry_unknown",
+                "detail": (
+                    "span_m (the delivering hand's jaw span, opened to half of it at the "
+                    "mouth) is unknown: pass grip_open_m or serve robot.describe_gripper"
+                ),
+                "port": port_json,
+            }
+        grip_open_m = float(span) / 2.0
     # WHICH HAND, in the log. Two arms and a claim about which one delivers is
     # exactly the kind of thing that stays true in a comment long after it has
     # stopped being true in the code.

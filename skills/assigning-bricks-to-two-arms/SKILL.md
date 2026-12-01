@@ -30,8 +30,10 @@ metadata:
       upstream_license: MIT
       paper: arXiv:2503.15836
 gap:
+  requires: {connector: [robot.describe_gripper]}
   allowed_tools:
     - robot.solve_ik
+    - robot.describe_gripper
   required_inputs:
     sequence_json: string
     plate_origin: Vec3
@@ -53,6 +55,7 @@ gap:
     assignment_ready: Every task has an arm, a stock brick (when stock is given) and a grasp, and every task that needs support has a second arm; assignment_json lists them in task order.
     infeasible: Some task has no feasible choice (out of every arm's reach, no stock brick of its size, the jaws too narrow or placed neighbours blocking the fingers on both grasp sides), more arms than tasks, or the MILP has no solution; detail names the tasks.
     needs_support_arm: The bricks can all be placed, but a task that needs support has no second arm that reaches its support point (or the support duties cannot be fitted with the rest); detail names the tasks.
+    hand_geometry_unknown: A hand dimension is stated neither by its input (`jaw_opening`, `finger_thickness`, `finger_width`, or `hand`) nor by robot.describe_gripper for every arm (`span_m`, `finger.thickness_m`, `finger.width_m`); detail names the field and nothing was assigned.
   canonical_scripts:
     - assign_arms: scripts/assign_arms.py
   examples:
@@ -110,12 +113,13 @@ times, a large number when infeasible). Here they come from geometry:
   top-down hover `hover` (5 cm) over both with that grasp's yaw (`arm_id`
   passed when nonzero);
 - **grasps**: jaws closing along the brick's x or y (APEX-MR's two press
-  sides) if that span plus 4 mm fits the 94 mm jaws, times up to
+  sides) if that span plus 4 mm fits the jaws' `jaw_opening`, times up to
   `num_offsets` (7, APEX-MR's) offsets along the other axis in half-pitch
-  steps from the centre (over and between the stud columns) while the 20 mm
-  finger stays on the brick (a DUPLO 2x4 across its short side: -16, -8, 0,
-  +8, +16 mm; a LEGO 2x4: -4, 0, +4 mm), nearest the centre first. A grasp is dropped when a brick placed earlier
-  at the target's height stands where a 10 x 20 mm finger (+3 mm) goes down
+  steps from the centre (over and between the stud columns) while the
+  `finger_width` finger stays on the brick (with a 20 mm finger, a DUPLO 2x4
+  across its short side: -16, -8, 0, +8, +16 mm; a LEGO 2x4: -4, 0, +4 mm),
+  nearest the centre first. A grasp is dropped when a brick placed earlier
+  at the target's height stands where a finger (+3 mm) goes down
   beside it (planning-brick-assembly-order's finger boxes);
 - **support**: distance from the base to `support_position` (default: one
   brick height under the target), if reachable.
@@ -132,9 +136,16 @@ full model has no solution but the model without support does,
   corner on the plate top) + `plate_yaw_deg`.
 - `stock`, `stock_precedence`; `system` (`duplo` / `lego`; pitch and
   heights).
-- `num_offsets`, `balance_weight`, `offset_cost`, `jaw_opening`,
-  `jaw_margin`, `finger_thickness`, `finger_width`, `finger_margin`,
-  `check_ik`, `hover`, `time_limit_s` (30).
+- `num_offsets`, `balance_weight`, `offset_cost`, `jaw_margin`,
+  `finger_margin`, `check_ik`, `hover`, `time_limit_s` (30).
+- The hand: `jaw_opening` (the open jaws' span), `finger_thickness` (a
+  fingertip's depth along the closing axis), `finger_width` (across it), or
+  `hand` in robot.describe_gripper's fields (`span_m`, `finger.thickness_m`,
+  `finger.width_m`). What is not given is read from `robot.describe_gripper`
+  on every arm (the narrowest opening and largest fingertip of them); with
+  neither the skill routes `hand_geometry_unknown`. A YAM linear_4310, for
+  example: `{span_m: 0.094, finger: {thickness_m: 0.010, width_m: 0.020}}`
+  (its describe_gripper states the span but not the finger sizes).
 
 ## Outputs
 
@@ -205,8 +216,9 @@ of brick.
   `lambda_balance` and `num_offsets`.
 - **`OFFSET_COST = 0.01 m` per pitch**: chosen; centred grasps first unless a
   centred one is blocked.
-- **`JAW_OPENING = 0.094`, `JAW_MARGIN = 0.004`, `FINGER_* = 0.010 / 0.020 /
-  0.003`**: planning-brick-assembly-order's YAM linear_4310 values.
+- **`JAW_MARGIN = 0.004`, `FINGER_MARGIN = 0.003`**: planning-brick-assembly-order's
+  margins. The hand's own sizes are inputs (the table above used a YAM
+  linear_4310: 94 mm span, 10 x 20 mm fingertips).
 - **`SAME_LAYER_FRACTION = 0.5`**: a brick whose bottom is within half a
   brick height of the target's is beside it, where the fingers go.
 

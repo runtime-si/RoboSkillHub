@@ -29,8 +29,9 @@ metadata:
       upstream_license: MIT
       paper: arXiv:2505.05469
 gap:
-  requires: {}
-  allowed_tools: []
+  requires: {connector: [robot.describe_gripper]}
+  allowed_tools:
+    - robot.describe_gripper
   required_inputs:
     steps_json: str
   produces_outputs:
@@ -46,6 +47,7 @@ gap:
     finger_blocked: Some bricks never had two opposite sides free for the fingers (flush neighbours on both axes, e.g. the last brick of a closed ring, or wider than the jaws open both ways); `not_placed` says which brick took the last side. Bricks that would have stood on them are listed too.
     not_buildable: Some bricks have nothing under them to press onto (hanging, on a tile, on a part not in the list), were covered before they could go, overlap another brick, or wait on a step that cannot finish (strict); listed in `not_placed`.
     invalid_input: No bricks, a brick without cell or size, a rotation not a multiple of 90, bricks of two systems, more than two arms, or an unknown option; `detail` says which.
+    hand_geometry_unknown: A hand dimension the plan needs is stated neither by its input (`jaw_opening`, `finger_thickness`, `finger_width`, or `hand`) nor by robot.describe_gripper (`span_m`, `finger.thickness_m`, `finger.width_m`; the finger sizes only with check_fingers); `detail` names the field and nothing was planned.
   canonical_scripts:
     - plan_order: scripts/plan_order.py
   examples:
@@ -62,7 +64,8 @@ needs, at each brick's turn: studs under it (or the baseplate), nothing above
 it, and room beside it for two fingers on opposite sides. This skill finds an
 order that keeps all three, and says which bricks no order can place.
 
-Pure planning on the CPU: no robot calls (0-6 ms for the test models, 0.54 s
+Pure planning on the CPU: no robot calls beyond `robot.describe_gripper` for a
+hand dimension the inputs leave out (0-6 ms for the test models, 0.54 s
 for a 1,687-brick model with the finger check).
 
 ## How it composes
@@ -103,7 +106,7 @@ heights (`z_units`, `height_units`; a LEGO brick is 3 plates, a DUPLO brick
    6 mm for 1-wide, 13 mm for DUPLO; at most the part's height) upward must
    not meet a placed brick (its studs included). `close_axis: auto` tries
    the short side first (jaws across the brick's width), then the long side
-   if the jaws open wide enough (`jaw_opening` 94 mm - `jaw_margin` 4 mm).
+   if the jaws open wide enough (`jaw_opening` - `jaw_margin` 4 mm).
 5. **Choice**: of the bricks that pass 2-4, the one with the earliest step
    - a brick that a brick of an earlier step stands on counts as that step -
    (`step_order: prefer`; `strict` never starts a step early; `ignore` is
@@ -133,8 +136,15 @@ is checking-dual-arm-clearance's business.
 - `system` (when the bricks do not say: `lego`), `step_order`, `sweep`,
   `ground_supports` (true), `min_overlap_studs` (1).
 - `check_fingers` (true), `close_axis` (`auto` | `short` | `long`),
-  `grasp_depth`, `finger_thickness` (10 mm), `finger_width` (20 mm),
-  `finger_margin` (3 mm), `jaw_opening` (94 mm), `jaw_margin` (4 mm).
+  `grasp_depth`, `finger_margin` (3 mm), `jaw_margin` (4 mm).
+- The hand: `jaw_opening` (the open jaws' span), `finger_thickness` (a
+  fingertip's depth along the closing axis), `finger_width` (across it), or
+  `hand` in robot.describe_gripper's fields (`span_m`, `finger.thickness_m`,
+  `finger.width_m`); what is not given is read from `robot.describe_gripper`,
+  and with neither the skill routes `hand_geometry_unknown`. A YAM
+  linear_4310, for example: `{span_m: 0.094, finger: {thickness_m: 0.010,
+  width_m: 0.020}}` (its describe_gripper states the span but not the finger
+  sizes, so pass those). The finger sizes are needed only with `check_fingers`.
 - `arms`, `split_x`, `left_side`, `reach`, `inventory`.
 
 ## Outputs
@@ -210,10 +220,10 @@ thickness 0); measure them, and the verdicts change.
 - **`FIRST_LAYER = 1`**: ICL's z and the pose skill's layer.
 - **`GRASP_DEPTH`** 5 mm LEGO (+1 mm 1-wide, BrickSim's), 13 mm DUPLO (the
   press skill's DUPLO check).
-- **`FINGER_THICKNESS` 10 mm, `FINGER_WIDTH` 20 mm, `FINGER_MARGIN` 3 mm**:
-  singulating-by-pushing's estimates of the linear_4310's tapered tips.
-- **`JAW_OPENING` 94 mm, `JAW_MARGIN` 4 mm**: the measured span; the pose
-  skill's margin.
+- **`FINGER_MARGIN` 3 mm, `JAW_MARGIN` 4 mm**: free space around a fingertip,
+  and the pose skill's margin over the brick's width. The hand's own sizes are
+  inputs (the tests and the table above used a YAM linear_4310: 94 mm span,
+  singulating-by-pushing's 10 x 20 mm estimates of its tapered tips).
 
 ## Provenance
 

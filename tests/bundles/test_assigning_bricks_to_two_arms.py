@@ -16,6 +16,8 @@ BUNDLE = "assigning-bricks-to-two-arms"
 P = 0.016  # DUPLO pitch
 LEFT = {"arm_id": 0, "base": [0.0, 0.0, 0.0], "reach_m": 0.6}
 RIGHT = {"arm_id": 1, "base": [0.8, 0.0, 0.0], "reach_m": 0.6}
+HAND = {"span_m": 0.094, "finger": {"thickness_m": 0.010, "width_m": 0.020}}
+"""A YAM linear_4310's 94 mm span and fingertip estimates, given as the hand input."""
 
 
 @pytest.fixture(scope="module")
@@ -30,6 +32,7 @@ def task(tid, x, y=0.0, layer=1, studs=(2, 2), **kw):
 
 
 def solve(script, tasks, arms=(LEFT, RIGHT), ctx=None, **kw):
+    kw.setdefault("hand", HAND)
     return script.run(ctx or FakeContext({}), arms=list(arms), tasks=tasks, **kw)
 
 
@@ -244,6 +247,7 @@ def test_planning_sequence_on_a_plate(script):
     ]
     out = script.run(
         FakeContext({}),
+        hand=HAND,
         arms=[LEFT, RIGHT],
         sequence_json=json.dumps(seq),
         plate_origin={"x": 0.36, "y": -0.04, "z": 0.0},
@@ -270,7 +274,7 @@ def test_planning_sequence_on_a_plate(script):
 )
 def test_apex_mr_assembly_tasks(script, name, n, n_support):
     tasks, stock = load(name)
-    out = script.run(FakeContext({}), arms=ARMS, tasks=tasks, stock=stock, system="lego")
+    out = script.run(FakeContext({}), hand=HAND, arms=ARMS, tasks=tasks, stock=stock, system="lego")
     assert out["route"] == "assignment_ready", out["detail"]
     a = assignment(out)
     assert len(a) == n
@@ -285,11 +289,17 @@ def test_apex_mr_fish_needs_a_narrower_tool_than_yam_fingers(script):
     # a 20 mm YAM finger on the other faces overhangs the 16 mm brick into a neighbour.
     # APEX-MR's own end-of-arm tool needs no finger room; a 6 mm finger fits.
     tasks, stock = load("fish_high")
-    out = script.run(FakeContext({}), arms=ARMS, tasks=tasks, stock=stock, system="lego")
+    out = script.run(FakeContext({}), hand=HAND, arms=ARMS, tasks=tasks, stock=stock, system="lego")
     assert out["route"] == "infeasible"
     assert "task 12" in out["detail"] and "task 17" in out["detail"]
     out = script.run(
-        FakeContext({}), arms=ARMS, tasks=tasks, stock=stock, system="lego", finger_width=0.006
+        FakeContext({}),
+        hand=HAND,
+        arms=ARMS,
+        tasks=tasks,
+        stock=stock,
+        system="lego",
+        finger_width=0.006,
     )
     assert out["route"] == "assignment_ready", out["detail"]
     a = assignment(out)
@@ -298,12 +308,14 @@ def test_apex_mr_fish_needs_a_narrower_tool_than_yam_fingers(script):
 
 def test_bad_arguments(script):
     with pytest.raises(ValueError):
-        script.run(FakeContext({}), arms=[], tasks=[task("a", 0.4)])
+        script.run(FakeContext({}), hand=HAND, arms=[], tasks=[task("a", 0.4)])
     with pytest.raises(ValueError):
-        script.run(FakeContext({}), arms=[LEFT], tasks=None)
+        script.run(FakeContext({}), hand=HAND, arms=[LEFT], tasks=None)
     with pytest.raises(ValueError):
-        script.run(FakeContext({}), arms=[LEFT], tasks=[task("a", 0.4)], system="megablok")
-    out = script.run(FakeContext({}), arms=[LEFT, RIGHT], tasks=[task("a", 0.4)])
+        script.run(
+            FakeContext({}), hand=HAND, arms=[LEFT], tasks=[task("a", 0.4)], system="megablok"
+        )
+    out = script.run(FakeContext({}), hand=HAND, arms=[LEFT, RIGHT], tasks=[task("a", 0.4)])
     assert out["route"] == "infeasible" and "m >= n" in out["detail"]
 
 
@@ -317,3 +329,25 @@ def test_every_route_is_declared_in_the_example(script, skills_registry):
     skill_md = (Path(bundle.bundle_dir) / "SKILL.md").read_text()
     for route in script.ROUTES:
         assert f"    {route}:" in skill_md
+
+
+def test_unknown_hand_routes_hand_geometry_unknown(script):
+    tasks = [task("a", 0.34), task("b", 0.46)]
+    out = solve(script, tasks, hand={})
+    assert out["route"] == "hand_geometry_unknown" and "span_m" in out["detail"]
+    out = solve(script, tasks, hand={"span_m": 0.094})
+    assert out["route"] == "hand_geometry_unknown" and "finger.thickness_m" in out["detail"]
+    # Described per arm: the narrower jaws and the larger fingertip of the two.
+    narrow = {"span_m": 0.04, "finger": {"thickness_m": 0.012, "width_m": 0.020}}
+
+    def described(arm_id=0, **kw):
+        return narrow if arm_id == 1 else HAND
+
+    ctx = FakeContext({"robot.describe_gripper": described})
+    out = solve(script, tasks, ctx=ctx, hand=None)
+    assert out["route"] == "assignment_ready", out["detail"]
+    assert ctx.call_count("robot.describe_gripper") == 2
+    wide = [task("a", 0.34, studs=(4, 4)), task("b", 0.46, studs=(4, 4))]
+    assert solve(script, wide, hand=HAND)["route"] == "assignment_ready"
+    ctx = FakeContext({"robot.describe_gripper": described})
+    assert solve(script, wide, ctx=ctx, hand=None)["route"] == "infeasible"

@@ -28,7 +28,8 @@
       "inventory_short",
       "unreachable_step",
       "not_buildable",
-      "finger_blocked"
+      "finger_blocked",
+      "hand_geometry_unknown"
     ]
   },
   "on_error": "invalid_input"
