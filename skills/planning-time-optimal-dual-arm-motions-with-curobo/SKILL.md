@@ -20,11 +20,11 @@ metadata:
 gap:
   allowed_tools: []
   required_inputs:
-    start: "{left: 6 model joint angles, right: 6}"
-    goal: "{left: 6 model joint angles, right: 6}"
+    start: JointState
+    goal: JointState
   produces_outputs:
-    tracks: "list of stream_joints chunks {left: [[j1..j6, grip_open]], right: [...]}, <= 64 rows, hardware angles"
-    waypoints: "timed joint waypoints per arm (model angles)"
+    tracks: Trajectory
+    waypoints: Trajectory
     makespan_s: float
     min_inter_arm_sphere_m: float
   exit_conditions:
@@ -36,6 +36,10 @@ gap:
 ---
 
 # planning-time-optimal-dual-arm-motions-with-curobo
+
+Inputs `start` and `goal` are `{"left": [6 model joint angles], "right": [6]}`. Outputs: `tracks` is a list of
+`stream_joints` chunks `{"left": [[j1..j6, grip_open], ...], "right": [...]}` (<= 64 rows, hardware angles);
+`waypoints` is a list of `{"t", "left", "right"}` timed joint waypoints (model angles).
 
 Move both arms at the same time instead of one after the other.
 
