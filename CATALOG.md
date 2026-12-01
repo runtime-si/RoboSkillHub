@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 194 skills, 4 policies, 2 recipes and 2 papers.
+36 tools, 195 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -65,6 +65,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`classifying-piece-sides-for-border-first`](#classifying-piece-sides-for-border-first) | perceive | Types a jigsaw piece's four sides flat / tab / blank from a top-down mask and calls it a corner, edge or interior piece. | any |
 | [`detecting-all-like-exemplar`](#detecting-all-like-exemplar) | perceive | Finds every instance that looks like 1-3 example boxes in a camera frame and counts them. | any |
 | [`detecting-contact-from-joint-effort`](#detecting-contact-from-joint-effort) | perceive | Feels for contact without a force sensor. | any |
+| [`detecting-parts-from-exemplars-sam3`](#detecting-parts-from-exemplars-sam3) | perceive | Finds every part that looks like a few example boxes in a camera frame. | any |
 | [`estimating-cut-grid-from-pieces`](#estimating-cut-grid-from-pieces) | perceive | Estimates a jigsaw's real cut grid (cols x rows) and cell size from the piece count printed on the box, the board's… | any |
 | [`estimating-relative-rotation-and-symmetry`](#estimating-relative-rotation-and-symmetry) | perceive | How far a part is turned in the image plane between a reference view and the current view (both from the wrist camera… | any, *tuned on* yam-left-wrist-d405-renders |
 | [`finding-boxes-of-known-size-from-overhead-depth`](#finding-boxes-of-known-size-from-overhead-depth) | perceive | Finds an open box, bin or tray whose outer size and rim height are already known in one overhead depth frame. | any, *tuned on* yam_i2rt |
@@ -531,7 +532,7 @@ SAM 2.1 promptable video mask tracking (facebook/sam2.1-hiera-*, Apache-2.0; Edg
 
 ### sam3
 
-perceive · robots: any · MIT · v0.1.0 · [`SKILL.md`](tools/sam3/SKILL.md) · [upstream](https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/tools/sam3)
+perceive · robots: any · MIT · v0.2.0 · [`SKILL.md`](tools/sam3/SKILL.md) · [upstream](https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/tools/sam3)
 
 Segment Anything 3 — text-, point-, and box-prompted instance segmentation, plus a stateful streaming video tracker that carries object identity through SAM3's memory bank. Use when a workflow needs open-vocabulary masks from an RGB image or needs to follow one object across frames.
 
@@ -540,6 +541,7 @@ Segment Anything 3 — text-, point-, and box-prompted instance segmentation, pl
   - `sam3.segment_text`: Segment all instances matching a text description (masks, scores, boxes best-first).
   - `sam3.segment_point`: Segment the object at a pixel coordinate (multimask, best-first).
   - `sam3.segment_box`: Segment within a bounding box, optionally refined by a foreground point.
+  - `sam3.detect_like`: Find every instance like the given exemplar boxes (visual-exemplar prompts, optional negative boxes and text); masks, scores, boxes best-first, exemplars dropped.
   - `sam3.tracker_init`: Open a tracker session seeded with one frame + a text/box/point prompt.
   - `sam3.tracker_update`: Advance a tracker session by one frame (mask, box, confidence).
   - `sam3.tracker_close`: Free a tracker session (idempotent).
@@ -842,6 +844,20 @@ Feels for contact without a force sensor - steps the hand along a short straight
   - `free`: The hand reached the line's end (or the tool-centre floor) with every step tracking as in free motion; it stays there.
   - `no_signal`: Nothing usable to decide with - signal=effort with an observation that carries no efforts (nothing moved), the line too short for two free-motion samples, or the free-motion lag jumping more than lag_threshold from step to step; `detail` says which.
   - `blocked`: The line is too long (over 150 mm), has no length, starts under the floor or ends out of reach (IK preview), the start was not reached, or a step was refused; `detail` says which.
+
+### detecting-parts-from-exemplars-sam3
+
+perceive · robots: any · tasks: sorting, domino, lego, jigsaw · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/detecting-parts-from-exemplars-sam3/SKILL.md) · [upstream](https://github.com/facebookresearch/sam3/blob/b26a5f330e05d321afb39d01d3d4881f258f65ff/sam3/model/sam3_image_processor.py)
+
+Finds every part that looks like a few example boxes in a camera frame - and, unlike owlv2's one-box search, not like a few negative boxes - with SAM 3's visual-exemplar prompts (sam3.detect_like), returning a box, score and mask per part and the count. Use when a graph has one or more boxed examples of a part (from a detector, a click, an earlier step) and needs all its copies, optionally excluding a look-alike part it has also boxed.
+
+- **In**: -
+- **Out**: `count` int, `reason` string
+- **Calls**: [`sam3`](#sam3); connector `robot.get_observation`
+- **Scripts**: [`detect_like`](skills/detecting-parts-from-exemplars-sam3/scripts/detect_like.py)
+- **Exits**:
+  - `found`: At least min_count (1) parts other than the exemplars scored &gt;= min_score (0.5); `boxes`, `scores`, `masks`, `count`.
+  - `not_found`: Fewer parts, no RGB frame, or sam3 failed; `reason` says which.
 
 ### estimating-cut-grid-from-pieces
 

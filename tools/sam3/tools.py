@@ -162,7 +162,14 @@ def _get_model(device: str | None = None) -> tuple[Any, Any]:
 
             dev = device or _DEVICE
             logger.info("Loading SAM3 model on %s ...", dev)
-            model = build_sam3_image_model(enable_inst_interactivity=True)
+            ckpt = os.environ.get("GAP_SAM3_CHECKPOINT")
+            if ckpt:
+                # A local sam3.pt (e.g. the ModelScope mirror facebook/sam3) for hosts without an HF token.
+                model = build_sam3_image_model(
+                    checkpoint_path=ckpt, load_from_HF=False, enable_inst_interactivity=True
+                )
+            else:
+                model = build_sam3_image_model(enable_inst_interactivity=True)
             model = model.to(dev)
             _image_model = model
             _image_processor = Sam3Processor(model, confidence_threshold=0.0)
@@ -446,6 +453,116 @@ def segment_box(
         raise PerceptionFailed(f"SAM3 box prompt inference failed: {e}") from e
 
     return _sorted_segment_result(masks, scores)
+
+
+class DetectLikeResult(TypedDict):
+    masks: list[Mask]
+    scores: list[float]
+    boxes: list[BoundingBox2D]
+
+
+def _box_xyxy(box) -> tuple[float, float, float, float]:
+    if isinstance(box, dict):
+        return float(box["x1"]), float(box["y1"]), float(box["x2"]), float(box["y2"])
+    x1, y1, x2, y2 = (float(v) for v in box)
+    return x1, y1, x2, y2
+
+
+def _xyxy_to_normalized_cxcywh(box, image_w: int, image_h: int) -> list[float]:
+    """Pixel x1,y1,x2,y2 -> the [cx, cy, w, h] in [0, 1] that Sam3Processor.add_geometric_prompt takes."""
+    x1, y1, x2, y2 = _box_xyxy(box)
+    x1, x2 = max(0.0, x1), min(float(image_w), x2)
+    y1, y2 = max(0.0, y1), min(float(image_h), y2)
+    if x2 <= x1 or y2 <= y1:
+        raise ToolError("sam3.detect_like", f"empty exemplar box {box}")
+    return [
+        (x1 + x2) / 2 / image_w,
+        (y1 + y2) / 2 / image_h,
+        (x2 - x1) / image_w,
+        (y2 - y1) / image_h,
+    ]
+
+
+def _iou(a, b) -> float:
+    ax1, ay1, ax2, ay2 = _box_xyxy(a)
+    bx1, by1, bx2, by2 = _box_xyxy(b)
+    iw = max(0.0, min(ax2, bx2) - max(ax1, bx1))
+    ih = max(0.0, min(ay2, by2) - max(ay1, by1))
+    inter = iw * ih
+    union = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _select_like(
+    boxes, scores, exemplars, threshold: float, exclude_exemplars: bool, max_results: int
+) -> list[int]:
+    """Indices of the detections to keep, best-first: score >= threshold, and (when asked) not the exemplars
+    themselves (IoU >= 0.5 with any of them)."""
+    keep = [
+        i
+        for i in range(len(scores))
+        if float(scores[i]) >= threshold
+        and not (exclude_exemplars and any(_iou(boxes[i], e) >= 0.5 for e in exemplars))
+    ]
+    keep.sort(key=lambda i: float(scores[i]), reverse=True)
+    return keep[:max_results] if max_results > 0 else keep
+
+
+@tool(
+    name="sam3.detect_like",
+    summary="Find every instance like the given exemplar boxes (SAM 3 visual-exemplar prompts, optional text and "
+    "negative boxes); returns masks, scores and boxes best-first.",
+    tags=("perception",),
+)
+def detect_like(
+    image: np.ndarray,
+    exemplar_boxes: list,
+    negative_boxes: list | None = None,
+    text: str = "",
+    threshold: float = 0.5,
+    exclude_exemplars: bool = True,
+    max_results: int = 100,
+) -> DetectLikeResult:
+    """Few-shot detection with SAM 3's promptable concept segmentation: each exemplar box (pixel x1,y1,x2,y2 or a
+    BoundingBox2D, in ``image``) is a positive visual prompt, each negative box a "not this" prompt; ``text``
+    (optional) is added as the noun phrase. Without text the model gets the placeholder phrase "visual", as
+    upstream does for exemplar-only prompts. The exemplars themselves are dropped from the answer unless
+    ``exclude_exemplars`` is False."""
+    if not exemplar_boxes:
+        raise ToolError("sam3.detect_like", "need at least one exemplar box")
+    model, processor = _get_model()
+    pil_image = _to_pil(image)
+    h, w = image.shape[:2]
+    prompts = [(b, True) for b in exemplar_boxes] + [(b, False) for b in (negative_boxes or [])]
+    try:
+        with _autocast(_DEVICE):
+            state = processor.set_image(pil_image)
+            if text:
+                state = processor.set_text_prompt(state=state, prompt=text)
+            for b, positive in prompts:
+                state = processor.add_geometric_prompt(
+                    _xyxy_to_normalized_cxcywh(b, w, h), positive, state
+                )
+    except ToolError:
+        raise
+    except Exception as e:
+        raise PerceptionFailed(f"SAM3 exemplar inference failed: {e}") from e
+
+    if state.get("boxes") is None or state.get("scores") is None:
+        return {"masks": [], "scores": [], "boxes": []}
+    boxes_np = _to_numpy(state["boxes"]).reshape(-1, 4)
+    scores_np = _to_numpy(state["scores"]).reshape(-1)
+    masks_np = _to_numpy(state["masks"]) if state.get("masks") is not None else None
+    if masks_np is not None and masks_np.ndim == 4 and masks_np.shape[1] == 1:
+        masks_np = masks_np.squeeze(1)
+    keep = _select_like(
+        boxes_np, scores_np, exemplar_boxes, threshold, exclude_exemplars, max_results
+    )
+    return {
+        "masks": [_mask_u8(masks_np[i] > 0) for i in keep] if masks_np is not None else [],
+        "scores": [float(scores_np[i]) for i in keep],
+        "boxes": [_box_dict(boxes_np[i]) for i in keep],
+    }
 
 
 def _sorted_segment_result(masks, scores) -> SegmentResult:

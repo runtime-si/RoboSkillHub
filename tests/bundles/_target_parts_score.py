@@ -73,7 +73,7 @@ def detectors(paths, floors=(0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4)):
     rows = []
     for p in paths:
         data = json.load(open(p))
-        if "runs" not in data or data["backend"] == "owlv2-like":
+        if "runs" not in data or data["backend"].endswith("-like"):
             continue
         name = os.path.basename(p)[:-5]
         for floor in floors:
@@ -126,11 +126,11 @@ def detectors(paths, floors=(0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4)):
     return rows
 
 
-def like(paths, floors=(0.8, 0.85, 0.87, 0.9)):
+def like(paths, floors=(0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.85, 0.87, 0.9)):
     rows = []
     for p in paths:
         data = json.load(open(p))
-        if data.get("backend") != "owlv2-like":
+        if not data.get("backend", "").endswith("-like"):
             continue
         for floor in floors:
             agg = defaultdict(
@@ -138,11 +138,12 @@ def like(paths, floors=(0.8, 0.85, 0.87, 0.9)):
             )  # hit, n, fp, same-class-other-hits, searches
             for r in data["runs"]:
                 s = GT[(r["set"], r["image"])]
-                others = [g for g in s["objects"] if g["box"] != r["query"]]
+                queries = r.get("queries", [r["query"]])
+                others = [g for g in s["objects"] if g["box"] not in queries]
                 dets = [d for d in r["detections"] if d["score"] >= floor]
                 used, fp = match(dets, others, 0.5, None, lambda d, g: True)
                 view = r["view"] or r["set"]
-                a = agg[(r["set"], view, r["cls"])]
+                a = agg[(r["set"], view, r["cls"], len(queries))]
                 for g, u in zip(others, used, strict=True):
                     if g["cls"] == r["cls"]:
                         a[0] += u
@@ -154,6 +155,8 @@ def like(paths, floors=(0.8, 0.85, 0.87, 0.9)):
             for key, a in agg.items():
                 rows.append(
                     {
+                        "det": data["backend"],
+                        "shots": key[3],
                         "floor": floor,
                         "set": key[0],
                         "view": key[1],

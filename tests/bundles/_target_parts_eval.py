@@ -6,7 +6,7 @@ backend's environment (mm-grounding-dino: transformers 4.x):
 
 WORK holds data/render, data/oddone and data/jigsaw as tools/README.md ("Reproduce") builds them.
 
-BACKEND: owlv2 | owlv2-like | grounding-dino | mm-grounding-dino | omdet-turbo | sam2.
+BACKEND: owlv2 | owlv2-like | sam3-like | grounding-dino | mm-grounding-dino | omdet-turbo | sam2.
 Detectors: every image through tools/sahi's detect_sliced (whole image; overhead renders also 320 px slices), raw
 answers kept at a low floor (scored per floor by target_score.py). owlv2-like: the largest labelled instance of each
 class is the exemplar, searched in its own image. sam2: every labelled instance's box -> sam2.tracker_init mask,
@@ -58,6 +58,8 @@ PROMPTS = {
 
 def scenes():
     for ds, d in SETS.items():
+        if not os.path.exists(os.path.join(HERE, d, "labels.json")):
+            continue
         for s in json.load(open(os.path.join(HERE, d, "labels.json")))["scenes"]:
             if s["objects"]:
                 yield ds, d, s
@@ -151,6 +153,42 @@ def run_like():
     return {"runs": runs}
 
 
+def run_sam3_like(shots=(1, 3)):
+    """sam3.detect_like with the 1 and 3 largest labelled instances of each class as exemplars, in their image."""
+    m = load("s3", "tools/sam3/tools.py")
+    runs = []
+    for ds, d, s in scenes():
+        img = image(d, s)
+        for cls in sorted({o["cls"] for o in s["objects"]}):
+            inst = sorted(
+                (o for o in s["objects"] if o["cls"] == cls),
+                key=lambda o: -(o["box"][2] - o["box"][0]) * (o["box"][3] - o["box"][1]),
+            )
+            for k in shots:
+                if len(inst) <= k:
+                    continue
+                qs = [o["box"] for o in inst[:k]]
+                t = time.perf_counter()
+                r = m.detect_like(img, exemplar_boxes=qs, threshold=0.1, max_results=0)
+                dets = [
+                    {"box": b, "score": sc} for b, sc in zip(r["boxes"], r["scores"], strict=True)
+                ]
+                runs.append(
+                    {
+                        "set": ds,
+                        "image": s["image"],
+                        "view": s.get("view"),
+                        "cls": cls,
+                        "query": qs[0],
+                        "queries": qs,
+                        "detections": dets,
+                        "s": time.perf_counter() - t,
+                    }
+                )
+        print("done", ds, s["image"], flush=True)
+    return {"runs": runs}
+
+
 def run_sam2():
     m = load("s2", "tools/sam2/tools.py")
     rows = []
@@ -192,6 +230,8 @@ if __name__ == "__main__":
     res = (
         run_like()
         if BACKEND == "owlv2-like"
+        else run_sam3_like()
+        if BACKEND == "sam3-like"
         else run_sam2()
         if BACKEND == "sam2"
         else run_detector()
