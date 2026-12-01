@@ -79,8 +79,13 @@ its arm; the arms share one arbiter that sees every move before it is sent.
 
 `mode` (`auto`):
 
-- **`threaded`**: one thread per skill, each move sent as the skill sends it,
-  for a connector that moves both arms at once (the RoboSimStudio twin).
+- **`threaded`**: one thread per skill, each move sent as the skill sends it.
+  **Only for a connector with per-arm setpoints** that really moves both arms
+  at once (each arm's servo / trajectory target its own, both stepped by the
+  same control tick): a connector that shares one setpoint between the arms
+  re-aims an arm in flight when the other's move starts, which no prediction
+  sees. For a server that serializes moves (one lock across both arms) use
+  `interleaved` or `sequential`.
 - **`interleaved`**: for a server that runs one move at a time across both
   arms (the real `dual_motion_server`: one `busy` lock, so a second thread's
   move queues behind the first in no set order). The skills still run in
@@ -167,10 +172,11 @@ its arm; the arms share one arbiter that sees every move before it is sent.
 
 ## Limits
 
-Threaded mode is unsafe on the RoboSimStudio twin as of 2026-11-13: its
-Cartesian servo keeps one setpoint for both arms, so a move started while the
-other arm's is in flight re-aims that arm (link4-link4 contact in scene a).
-Use interleaved there until the servo keeps one setpoint per arm. In the
+Threaded mode needs per-arm setpoints. The stock RoboSimStudio twin (before
+the dual-servo change, robosimstudio branch dualservo e4db8c8) kept one
+Cartesian-servo setpoint for both arms, so a move started while the other
+arm's was in flight re-aimed that arm (link4-link4 contact in scene a); use
+interleaved or sequential on such a connector. In the
 twin's scene b (each arm's place past the middle) the prediction that
 blocked the arms was right: with arm 0 at its place and arm 1 over its pick,
 MuJoCo's meshes are 14.3 mm apart and the capsules said -13.2 mm; the 206 mm
