@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 191 skills, 4 policies, 1 recipe and 2 papers.
+36 tools, 192 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -171,6 +171,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`moving-through-waypoints`](#moving-through-waypoints) | execute | Moves the measured tool pose through a bounded list of waypoints on the configured YAM or Isaac workcell adapter… | yam_i2rt |
 | [`moving-to-pose`](#moving-to-pose) | execute | Moves the measured tool pose through the configured YAM or Isaac workcell adapter. | yam_i2rt |
 | [`picking-an-object-with-a-learned-policy`](#picking-an-object-with-a-learned-policy) | execute | Implements the pick_object capability with a learned bimanual YAM action model behind a vla-yam/1 server… | yam_i2rt, 2 arms |
+| [`picking-and-placing-in-one-continuous-trajectory`](#picking-and-placing-in-one-continuous-trajectory) | execute | Picks a box-shaped object top-down and places it at a point as ONE timed joint trajectory (pre-grasp, grasp, lift… | yam |
 | [`picking-and-placing-two-objects`](#picking-and-placing-two-objects) | execute | Picks two objects with two arms, one each, and places both. | any, 2 arms |
 | [`picking-flat-pieces-by-suction-cup`](#picking-flat-pieces-by-suction-cup) | execute | Picks a flat piece (jigsaw piece, tile, card, thin plate) by its top face with a small suction cup. | any |
 | [`picking-upright-dominoes-from-a-loading-rack`](#picking-upright-dominoes-from-a-loading-rack) | execute | Takes the next domino out of a slotted loading rack, where tiles stand one per slot at a known pitch, instead of… | any |
@@ -2478,6 +2479,22 @@ Implements the pick_object capability with a learned bimanual YAM action model b
   - `unreachable`: Reported by the verifier only on a claim with no physical attempt; this implementation does not plan reach, so it does not claim it.
   - `refused`: Nothing was attempted - the server, the profile or the observation was unavailable, the server runs a different profile, a precondition failed (jaw not open, the object's point outside the top view), or the executor refused the first chunk.
   - `timeout`: The attempt ran past timeout_s.
+
+### picking-and-placing-in-one-continuous-trajectory
+
+execute · robots: yam · tasks: pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/picking-and-placing-in-one-continuous-trajectory/SKILL.md)
+
+Picks a box-shaped object top-down and places it at a point as ONE timed joint trajectory (pre-grasp, grasp, lift, carry, pre-place, place, retreat, home) with straight segments only near contact, blended corners, a 2.5 cm hover and stops only to close and release the jaws, timed for the shortest duration under joint velocity, acceleration and jerk limits and run as a single robot.execute_trajectory with the gripper close/open timed inside it; also returns the joint-stream tracks for the real server. Use when pick-and-place cycle time matters and the scene around the object is clear.
+
+- **In**: `object_obb` OrientedBoundingBox, `place` Vec3
+- **Out**: `duration_s` float, `max_tracking_error_rad` float, `tracks` Trajectory, `waypoints` Trajectory
+- **Calls**: connector `robot.execute_trajectory`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.open_gripper`, `robot.solve_ik`
+- **Scripts**: [`pick_place_traj`](skills/picking-and-placing-in-one-continuous-trajectory/scripts/pick_place_traj.py)
+- **Exits**:
+  - `placed`: The trajectory ran and the hand ended within reach_tolerance_m (10 mm) of where it started.
+  - `grasp_missed`: Only with verify_grasp=true (two calls split at the closing stop) - the jaws closed on nothing.
+  - `not_reached`: The hand ended further than reach_tolerance_m from its start (blocked or lagging).
+  - `planning_failed`: No grasp rotation reaches every via-point by IK without a joint flip on the straight segments.
 
 ### picking-and-placing-two-objects
 
