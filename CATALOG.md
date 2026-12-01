@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 193 skills, 4 policies, 2 recipes and 2 papers.
+36 tools, 194 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -147,6 +147,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`correcting-brick-offset-from-stud-circles`](#correcting-brick-offset-from-stud-circles) | execute | Closes the last millimetre over a LEGO or DUPLO brick before a pick or a press. | any |
 | [`correcting-in-plane-offset-by-discrete-moves`](#correcting-in-plane-offset-by-discrete-moves) | execute | Final x, y and yaw alignment of a held part (or the hand) over its target from the wrist camera, by a small classifier… | any |
 | [`disassembling-a-brick-by-twist-lever`](#disassembling-a-brick-by-twist-lever) | execute | Removes a seated LEGO or DUPLO brick with a parallel gripper and no force sensor. | any |
+| [`dropping-into-a-bin-from-above`](#dropping-into-a-bin-from-above) | execute | Put a held object into a bin by dropping it. | any |
 | [`executing-feature-mating`](#executing-feature-mating) | execute | Executes a supplied feature-mating plan for an already-held rigid object. | any |
 | [`executing-held-object-motion`](#executing-held-object-motion) | execute | Executes an ordered, collision-aware pose sequence for an already-grasped rigid object without releasing it. | any |
 | [`executing-two-arm-plans-with-a-temporal-plan-graph`](#executing-two-arm-plans-with-a-temporal-plan-graph) | execute | Runs two arms' timed joint plans so that each arm goes at its own pace and waits only where its path actually crosses… | yam, 2 arms |
@@ -2100,6 +2101,23 @@ Removes a seated LEGO or DUPLO brick with a parallel gripper and no force sensor
   - `missed`: Before anything was gripped - the wrist depth finds no brick top at the seat, the open jaws stopped 3 mm or more over the grasp, or the jaws closed past the brick's width.
   - `unverified`: Lifted free, but the seat was not read (verify false, or no wrist camera / reachable view / 3 depth readings); detail says whether the jaws hold something.
   - `unreachable`: The grasp, or every strategy's motion, failed the IK preview, or a move was refused.
+
+### dropping-into-a-bin-from-above
+
+execute · robots: any · tasks: pick-place · MIT · v0.1.0 · [`SKILL.md`](skills/dropping-into-a-bin-from-above/SKILL.md) · [upstream](https://github.com/jimmyyhwu/tidybot/blob/c060278de506699b46ff7361357109cf9dcd5654/robot/controller.py)
+
+Put a held object into a bin by dropping it - carry it at cruise height over the opening, lower it until its lowest point is a safety margin above the rim, release, and check with the overhead camera (a locate tool) that it came to rest inside. Falls back to a normal place on the bin floor when the opening leaves too little room around the object. Use when the bin is open-topped and the object tolerates a short fall.
+
+- **In**: `rim_center` Vec3, `opening_half_extents` Vec3, `object_half_extents` Vec3, `bottom_below_tool_m` float
+- **Out**: `mode` string, `release_height_m` float, `detail` string
+- **Calls**: connector `robot.describe_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose_cartesian`, `robot.open_gripper`
+- **Scripts**: [`drop_into_bin`](skills/dropping-into-a-bin-from-above/scripts/drop_into_bin.py)
+- **Exits**:
+  - `landed`: The locate tool saw the object within the opening's half extents of its centre and below the rim.
+  - `missed`: The object was seen outside the opening or above the rim, or not seen at all.
+  - `released`: Released, but no locate_tool was given to check the landing.
+  - `unreachable`: A move was refused (lift, carry or descent), or the opening is too small to drop into and no bin_floor_z was given for a place; nothing was released.
+  - `dropped_early`: The jaws were on the closed stop before the release.
 
 ### executing-feature-mating
 
