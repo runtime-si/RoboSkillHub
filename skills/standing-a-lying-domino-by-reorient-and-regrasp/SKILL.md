@@ -71,6 +71,7 @@ gap:
     ungraspable: Nothing was lifted - the descent to the tile stopped high (a fingertip on it, or it is not where it was seen), the jaws closed on nothing or not across its width, or the grasp height leaves the fingertips over the tile.
     dropped: The tile was picked, then the jaws read empty or not across it (after the lift, during a pitch, at the handover point, after the helper took it).
     unreachable: A preview, move or turn was refused before the release - no handover point both arms reach, the helper's jaws not across the thickness, no room on a last joint, a chained IK step that would jump a joint by more than pitch_joint_jump, no spot where a single-arm strategy reaches the upright hand - or the retreat after the release. `detail` says which hand still holds the tile.
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
   canonical_scripts:
     - stand_domino: scripts/stand_domino.py
   examples:
@@ -214,6 +215,10 @@ solution would move a joint but the last by more than `pitch_joint_jump`
   (0.002 m), `facing_step_deg` (10).
 - `verify` (true), `camera_name` (""), `park_pose` (out of the camera's view
   of the spot), `arm_id` (0; passed only when nonzero).
+- `hand` (the hand's geometry in robot.describe_gripper's fields, e.g.
+  `{finger: {reach_m: 0.0102}}` for a YAM linear_4310; what it states overrides
+  the connector's description, and with neither the skill routes
+  `hand_geometry_unknown`).
 
 ## Outputs
 
@@ -266,8 +271,10 @@ written from the described behaviour. Here:
 ## The constants, and why
 
 - **`TILE_SIZE` 48 x 24 x 7.5 mm**: Franka-Domino-Project's tiles.
-- **`GRASP_HEIGHT = 0.011` m, `MIN_BITE`, `TIP_REACH = 0.0102` m,
-  `MIN_TOOL_HEIGHT`**: in the station twin the hand arrived 2.2-2.7 mm over the
+- **The fingertips' reach under the tool centre** is the robot's: the `hand`
+  input, else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on the YAM
+  linear_4310 measured here). With neither the skill routes `hand_geometry_unknown`.
+- **`GRASP_HEIGHT = 0.011` m, `MIN_BITE`, `MIN_TOOL_HEIGHT`**: in the station twin the hand arrived 2.2-2.7 mm over the
   command, leaving the pads 4.0-4.5 mm of the edge.
 - **`HANDOVER_HEIGHT = 0.12` m, `HANDOVER_ACROSS`, `HANDOVER_FORWARD`**: a
   top-down YAM hand 0.15 m over the table ran into its wrist limit at the

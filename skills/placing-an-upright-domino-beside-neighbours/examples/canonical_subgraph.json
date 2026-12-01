@@ -23,7 +23,7 @@
   "edges": [["START", "place"], ["place", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["placed", "knocked_neighbour", "fell", "unverified", "not_holding"]
+    "success_values": ["placed", "knocked_neighbour", "fell", "unverified", "not_holding", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

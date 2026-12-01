@@ -438,4 +438,27 @@ def test_example_declares_every_route(script):
         "not_seen",
         "unreachable",
         "invalid_input",
+        "hand_geometry_unknown",
     }
+
+
+def test_unknown_fingertip_reach_routes_hand_geometry_unknown(script):
+    ctx = World().ctx()
+    ctx._responses["robot.describe_gripper"] = {"width_fit": {"at_open_m": OPEN}}
+    out = _run(script, World(), ctx=ctx)
+    assert out["route"] == "hand_geometry_unknown" and "finger.reach_m" in out["detail"]
+    assert not [
+        c
+        for c in ctx.calls
+        if c.tool
+        in (
+            "robot.go_to_pose",
+            "robot.go_to_pose_cartesian",
+            "robot.set_grip",
+            "robot.close_gripper",
+        )
+    ]
+    ctx = World().ctx()
+    ctx._responses["robot.describe_gripper"] = {"width_fit": {"at_open_m": OPEN}}
+    out = _run(script, World(), ctx=ctx, hand={"finger": {"reach_m": 0.0102}})
+    assert out["route"] == "picked", out["detail"]

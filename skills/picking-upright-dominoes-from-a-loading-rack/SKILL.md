@@ -46,7 +46,7 @@ gap:
     # for slots no camera sees), `order` (nearest | index | reverse), `tile_size`,
     # `wall_height`, `grasp_height`, `grip_clearance`, `transit_clearance`,
     # `lift_clearance`, `read_slots`, `camera_name`, `yaw_tolerance_deg`, `roll_limits`,
-    # `reach_tolerance`, `descent_tolerance`, `check_reach`, `arm_id`.
+    # `reach_tolerance`, `descent_tolerance`, `check_reach`, `arm_id`, `hand` (robot.describe_gripper-shaped, e.g. {finger: {reach_m}}; overrides the connector).
     table_z: float
   produces_outputs:
     slot_index: int
@@ -68,6 +68,7 @@ gap:
     hand_full: The jaws already read a tile's width before anything moved (a tile from an earlier step still in the hand); nothing moved - place it or set it down first.
     not_seen: No full slot was seen and some slots were not (no camera saw them whole and unoccluded, also after `look_pose`), and no `occupied` list covers them.
     unreachable: Nothing was picked - every full slot has a standing neighbour where an open finger goes (a rack pitch under 19.8 mm for a 7.5 mm tile), no grasp height clears the walls and keeps 10 mm of tile above the fingertips, the grasp failed the IK preview for both wrist solutions, a move was refused, or the jaws stayed turned off the tile; also a refused rise after the pick (still holding).
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
     invalid_input: A rack without slots, a pitch or slot count that is not positive, a wall as high as the tile, an unknown order, an `occupied` list of the wrong length or a `slot_index` past the rack.
   canonical_scripts:
     - pick_from_rack: scripts/pick_from_rack.py
@@ -170,7 +171,10 @@ is what `stuck` is for.
 
 - **`WALL_HEIGHT` 20 mm**: holds 42 % of a 48 mm tile. The candidate's 25 mm also
   worked (B). The ceiling is 33.8 mm for the linear_4310 (`grasp_band`).
-- **`GRASP_BAND`, `MIN_BITE`, `TIP_REACH`, `GRIP_CLEARANCE`, the jaw-gap margins,
+- **The fingertips' reach under the tool centre** is the robot's: the `hand` input,
+  else robot.describe_gripper's `finger.reach_m` (10.2 mm on a YAM linear_4310);
+  with neither the skill routes `hand_geometry_unknown`.
+- **`GRASP_BAND`, `MIN_BITE`, `GRIP_CLEARANCE`, the jaw-gap margins,
   `TRANSIT_CLEARANCE`, `DESCENT_TOLERANCE`, `REACH_TOLERANCE`, the depth judge's
   tolerances**: the placing skill's, with its measurements.
 - **`WALL_CLEARANCE` 2 mm**: fingertips over the walls, under a servo's 4 mm

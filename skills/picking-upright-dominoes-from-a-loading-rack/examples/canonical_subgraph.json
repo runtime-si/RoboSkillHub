@@ -28,7 +28,7 @@
   "edges": [["START", "pick"], ["pick", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["picked", "slot_empty", "rack_empty", "grasp_failed", "stuck", "hand_full", "not_seen", "invalid_input"]
+    "success_values": ["picked", "slot_empty", "rack_empty", "grasp_failed", "stuck", "hand_full", "not_seen", "invalid_input", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

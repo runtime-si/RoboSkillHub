@@ -27,7 +27,7 @@
   "edges": [["START", "refill"], ["refill", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["refilled", "rack_full", "jammed", "fell", "unverified", "not_holding", "hand_full", "not_seen", "invalid_input"]
+    "success_values": ["refilled", "rack_full", "jammed", "fell", "unverified", "not_holding", "hand_full", "not_seen", "invalid_input", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

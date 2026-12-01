@@ -54,9 +54,6 @@ cable (real station, 0.8 / 0.4 mm). The descent stops on the table anyway."""
 
 THIN_CLEARANCE = 0.0004
 
-TIP_REACH = 0.0102
-"""Closed fingertips past the tool centre along the approach [m] when
-robot.describe_gripper states none: the YAM linear_4310's measured value."""
 
 MIN_TOOL_HEIGHT = 0.014
 """Lowest tool-centre height over the table [m]. A real YAM station refuses a
@@ -239,6 +236,29 @@ def grasp_on_centerline(
     return point, way, how
 
 
+def hand_geometry(
+    ctx: NodeContext, hand: dict[str, Any] | None, on_arm: dict[str, Any]
+) -> tuple[dict[str, Any], float | None]:
+    """The caller's `hand` over robot.describe_gripper's description, and the closed
+    fingertips' reach under the tool centre [m] (None when neither states it)."""
+    given = dict(hand or {})
+    try:
+        described = ctx.tool("robot.describe_gripper", **on_arm)
+    except Exception as exc:  # the caller's hand may still say enough
+        logger.info("no gripper description (%s)", exc)
+        described = {}
+    described = described if isinstance(described, dict) else {}
+    finger_given = dict(given.get("finger") or {})
+    if given.get("tip_reach_m") is not None:
+        finger_given.setdefault("reach_m", given["tip_reach_m"])
+    if finger_given.get("reach_m") is not None:
+        finger_given.setdefault("stated", True)
+    finger = {**(described.get("finger") or {}), **finger_given}
+    merged = {**described, **given, "finger": finger}
+    reach = finger.get("reach_m") if finger.get("stated", True) else None
+    return merged, (float(reach) if reach is not None and float(reach) >= 0.0 else None)
+
+
 def run(
     ctx: NodeContext,
     centerline: dict[str, Any] | None = None,
@@ -263,6 +283,7 @@ def run(
     check_reach: bool = True,
     roll_limits: list[float] | None = None,
     arm_id: int = 0,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
     out: Output = {
@@ -330,12 +351,14 @@ def run(
 
     # How deep: Newton puts the tool centre at the cable's centre; here the
     # fingertips go under it, never into the table.
-    try:
-        hand = ctx.tool("robot.describe_gripper", **on_arm)
-    except Exception as exc:
-        logger.info("grasping-a-cable-lying-flat: no gripper description (%s)", exc)
-        hand = {}
-    reach = float((hand.get("finger") or {}).get("reach_m") or TIP_REACH)
+    hand, reach = hand_geometry(ctx, hand, on_arm)
+    if reach is None:
+        out["route"] = "hand_geometry_unknown"
+        out["detail"] = (
+            "finger.reach_m (the closed fingertips' reach under the tool centre) is unknown: "
+            "pass `hand` or serve robot.describe_gripper with a stated finger reach"
+        )
+        return out
     fit = hand.get("width_fit") or {}
     at_open = float(fit.get("at_open_m") or hand.get("span_m") or 0.0)
     at_closed = float(fit.get("at_closed_m") or 0.0)

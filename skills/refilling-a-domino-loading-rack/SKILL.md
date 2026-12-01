@@ -46,7 +46,8 @@ gap:
     # choose), `order` (index | reverse | nearest), `tile_size`, `wall_height`, `offsets`,
     # `grip_clearance`, `release_clearance`, `transit_clearance`, `read_slots`, `verify`,
     # `camera_name`, `look_pose`, `yaw_tolerance_deg`, `roll_limits`, `reach_tolerance`,
-    # `descent_tolerance`, `check_reach`, `arm_id`, `seat_press`, `held_speed_scale`.
+    # `descent_tolerance`, `check_reach`, `arm_id`, `seat_press`, `held_speed_scale`, `hand` (robot.describe_gripper-shaped,
+    # e.g. {finger: {reach_m}}; overrides the connector).
     table_z: float
   produces_outputs:
     slot_index: int
@@ -72,6 +73,7 @@ gap:
     hand_full: A tile to pick was given but the jaws already read a tile's width; nothing moved.
     not_seen: No camera saw the rack, or no empty slot among those seen while some were not.
     unreachable: Nothing was put in - every empty slot has a standing neighbour where an open finger goes, no grasp height clears the walls, an IK preview or a move failed, or the jaws stayed turned; `detail` says whether the tile is still held.
+    hand_geometry_unknown: Neither the `hand` input nor robot.describe_gripper states the closed fingertips' reach under the tool centre (`finger.reach_m`, stated); `detail` names the missing field and nothing moved. No robot's value is assumed.
     invalid_input: A rack without slots, a wall as high as the tile, an unknown order, a slot_index past the rack, or no tile and no grasp_height (also the route of a raised error).
   canonical_scripts:
     - refill_rack: scripts/refill_rack.py

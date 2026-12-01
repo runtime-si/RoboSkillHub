@@ -28,6 +28,7 @@ FAILURE_TYPE = {
     "capability_missing": "capability_missing",
     "dependency_missing": "precondition_unmet",
     "infeasible_geometry": "unreachable",
+    "hand_geometry_unknown": "precondition_unmet",
     "neighbor_clearance": "domino.neighbour_clearance",
     "retreat_blocked": "domino.retreat_blocked",
     "holding_not_confirmed": "precondition_unmet",

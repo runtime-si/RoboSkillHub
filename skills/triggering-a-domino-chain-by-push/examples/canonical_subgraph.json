@@ -22,7 +22,7 @@
   "edges": [["START", "push"], ["push", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["triggered", "no_contact", "blocked", "unverified"]
+    "success_values": ["triggered", "no_contact", "blocked", "unverified", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

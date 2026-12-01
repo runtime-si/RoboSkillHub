@@ -183,9 +183,6 @@ CENTRE_TOLERANCE = 0.004
 """A wrist turn that moved the tool centre more than this is followed by a re-centring move [m] (a servo's 4 mm
 arrival bound)."""
 
-TIP_REACH = 0.0102
-"""How far the closed linear_4310 fingertips reach under the tool centre [m] when robot.describe_gripper does not
-say."""
 
 MIN_TOOL_HEIGHT = 0.010
 """Lowest tool-centre height over the table this skill commands [m]. A real YAM station refuses under 14 mm by
@@ -849,6 +846,29 @@ class _Hand:
 # ----------------------------------------------------------------------------- the skill
 
 
+def hand_geometry(
+    ctx: NodeContext, hand: dict[str, Any] | None, on_arm: dict[str, Any]
+) -> tuple[dict[str, Any], float | None]:
+    """The caller's `hand` over robot.describe_gripper's description, and the closed
+    fingertips' reach under the tool centre [m] (None when neither states it)."""
+    given = dict(hand or {})
+    try:
+        described = ctx.tool("robot.describe_gripper", **on_arm)
+    except Exception as exc:  # the caller's hand may still say enough
+        logger.info("no gripper description (%s)", exc)
+        described = {}
+    described = described if isinstance(described, dict) else {}
+    finger_given = dict(given.get("finger") or {})
+    if given.get("tip_reach_m") is not None:
+        finger_given.setdefault("reach_m", given["tip_reach_m"])
+    if finger_given.get("reach_m") is not None:
+        finger_given.setdefault("stated", True)
+    finger = {**(described.get("finger") or {}), **finger_given}
+    merged = {**described, **given, "finger": finger}
+    reach = finger.get("reach_m") if finger.get("stated", True) else None
+    return merged, (float(reach) if reach is not None and float(reach) >= 0.0 else None)
+
+
 def run(
     ctx: NodeContext,
     table_z: float,
@@ -893,6 +913,7 @@ def run(
     descent_tolerance: float = DESCENT_TOLERANCE,
     check_reach: bool = True,
     arm_id: int = 0,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     on_arm: dict[str, Any] = {"arm_id": int(arm_id)} if arm_id else {}
     size = {**TILE_SIZE, **{k: float(v) for k, v in (tile_size or {}).items()}}
@@ -937,18 +958,16 @@ def run(
         )
     theta = math.degrees(math.atan2(ax[1], ax[0]))
 
-    try:
-        hand = ctx.tool("robot.describe_gripper", **on_arm)
-    except Exception as exc:  # the width checks and the reach fall back to defaults
-        logger.info("standing-a-lying-domino: no gripper description (%s)", exc)
-        hand = {}
-    hand = hand if isinstance(hand, dict) else {}
+    hand, tip_reach = hand_geometry(ctx, hand, on_arm)
+    if tip_reach is None:
+        return finish(
+            "hand_geometry_unknown",
+            "finger.reach_m (the closed fingertips' reach under the tool centre) is unknown: "
+            "pass `hand` or serve robot.describe_gripper with a stated finger reach",
+        )
     fit = hand.get("width_fit") or {}
     at_open = float(fit.get("at_open_m") or hand.get("span_m") or 0.0)
     at_closed = float(fit.get("at_closed_m") or 0.0)
-    finger = hand.get("finger") or {}
-    tip_reach = float(finger.get("reach_m") or 0.0) if finger.get("stated", True) else 0.0
-    tip_reach = tip_reach or TIP_REACH
     limits = joint_limits
     if limits is None:
         try:

@@ -201,7 +201,17 @@ def plan_place(request: dict, limits: Mapping[str, Any] | None = None) -> dict:
             raise RequestRejected("infeasible_geometry", f"target overlaps neighbour {nb['id']}")
 
     hand = request.get("hand") or {}
-    tip_reach = finite(hand.get("tip_reach_m", pd.TIP_REACH), "hand.tip_reach_m", 0, 0.5)
+    finger = hand.get("finger") or {}
+    reach = hand.get("tip_reach_m")
+    if reach is None and finger.get("stated", True):
+        reach = finger.get("reach_m")
+    if reach is None:
+        raise RequestRejected(
+            "hand_geometry_unknown",
+            "hand.tip_reach_m (the closed fingertips' reach under the tool centre, "
+            "robot.describe_gripper's finger.reach_m) is required",
+        )
+    tip_reach = finite(reach, "hand.tip_reach_m", 0, 0.5)
     max_open = finite(hand.get("max_open_width_m", 1.0), "hand.max_open_width_m", 0, 1)
     rel = request.get("release") or {}
     width = finite(
