@@ -4,7 +4,11 @@ description: Hands a held object from one arm to the other with both hands
   closed on it at once - the receiver opens, comes in along its approach to
   the given grasp pose and closes while the giver still holds; only when the
   receiver's jaws read a hold does the giver open and back out, and the
-  receiver's hold is checked again after that. Use for an in-air handover
+  receiver's hold is checked again after that. Before anything moves both
+  arms' IK is checked at the handover point (moved along the line between
+  the hands when it fails), and the receiver closes only where its arm is
+  predicted and read at least 10 mm clear of the giver's (else it backs off
+  and comes in along another approach). Use for an in-air handover
   (from handing-over-between-arms' meeting pose) where a drop between the
   two grips is the main risk.
 license: Apache-2.0
@@ -16,7 +20,7 @@ metadata:
     stage: execute
     embodiments: [any]
     arms: 2
-    version: 0.1.0
+    version: 0.2.0
     tasks: [pick-place, bimanual]
     provenance:
       authors: [runtime-si]
@@ -30,16 +34,25 @@ gap:
     - robot.go_to_pose
     - robot.get_ee_pose
     - robot.wait_steps
+    - robot.go_to_pose_cartesian
+    - robot.solve_ik
+    - robot.get_observation
+    - robot.describe_arm
+    - robot.forward_kinematics
   required_inputs:
     receiver_pose: Se3Pose
   produces_outputs:
     receiver_grip: float
     giver_grip: float
+    handover_shift_m: float
+    approach_yaw_deg: float
+    min_clearance_m: float
   exit_conditions:
     handed_over: The receiver closed on the object (jaws over 0.05), the giver then opened and backed out 6 cm, and the receiver still holds.
     receiver_missed: The receiver's jaws closed to empty; it opened and backed out, and the giver never opened (it still holds the object).
     dropped: The giver held nothing to begin with, or the receiver's jaws read empty after the giver let go.
-    unreachable: The receiver's pre-grasp or grasp move was refused (routed or raised); nothing was released.
+    unreachable: No IK for the giver's hold and the receiver's pre-grasp and grasp at the handover point or at any of its moves along the line between the hands (nothing moved), or the receiver's approach moves were refused; nothing was released.
+    no_clearance: Every receiver approach tried was predicted, or read at the grasp, under margin (10 mm) from the giver's arm; the receiver backed off open and the giver still holds.
   canonical_scripts:
     - clamp_handover: scripts/clamp_handover.py
   examples:
@@ -54,6 +67,20 @@ giver holds -> receiver opens, pre-grasp (6 cm back along its approach axis,
 default its tool z), grasp, close -> receiver jaws > 0.05? else back out,
 `receiver_missed` -> giver opens, backs out 6 cm along its tool axis ->
 receiver jaws > 0.05? `handed_over` : `dropped`.
+
+Before that (added after the twin run of 0.1.0, which closed twice with the
+arms 0.1 / 0.3 mm apart and missed the pre-grasp at two points):
+
+1. **Reachability.** `robot.solve_ik` for the giver's hold and the receiver's
+   pre-grasp and grasp; if one fails, the handover point is moved along the
+   horizontal line from the giver's to the receiver's tool centre
+   (`SHIFTS = 0, +3, -3, +6, -6 cm`) and the giver carries the object there.
+2. **Clearance margin** (`MARGIN = 10 mm`, checking-dual-arm-clearance's
+   capsules): predicted for the receiver's pre-grasp -> grasp legs against the
+   giver standing, and read again at the grasp before the receiver closes. If
+   either is under the margin the receiver backs off open and comes in along
+   its approach turned about the vertical (`YAWS_DEG = 0, +25, -25`, the whole
+   grasp pose turned about the grasp point), at most `MAX_APPROACHES = 3`.
 
 ## Checks
 

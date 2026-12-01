@@ -2315,19 +2315,20 @@ Hands the object one arm holds to the other arm - the donor carries it to a hand
 
 ### handing-over-with-synchronized-clamping
 
-execute · robots: any, 2 arms · tasks: pick-place, bimanual · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/handing-over-with-synchronized-clamping/SKILL.md) · [upstream](https://github.com/muhammad-mahad/dual-arm-dlo-collision-avoidance/blob/main/simulation/demo_pick_cube.py)
+execute · robots: any, 2 arms · tasks: pick-place, bimanual · Apache-2.0 · v0.2.0 · [`SKILL.md`](skills/handing-over-with-synchronized-clamping/SKILL.md) · [upstream](https://github.com/muhammad-mahad/dual-arm-dlo-collision-avoidance/blob/main/simulation/demo_pick_cube.py)
 
-Hands a held object from one arm to the other with both hands closed on it at once - the receiver opens, comes in along its approach to the given grasp pose and closes while the giver still holds; only when the receiver's jaws read a hold does the giver open and back out, and the receiver's hold is checked again after that. Use for an in-air handover (from handing-over-between-arms' meeting pose) where a drop between the two grips is the main risk.
+Hands a held object from one arm to the other with both hands closed on it at once - the receiver opens, comes in along its approach to the given grasp pose and closes while the giver still holds; only when the receiver's jaws read a hold does the giver open and back out, and the receiver's hold is checked again after that. Before anything moves both arms' IK is checked at the handover point (moved along the line between the hands when it fails), and the receiver closes only where its arm is predicted and read at least 10 mm clear of the giver's (else it backs off and comes in along another approach). Use for an in-air handover (from handing-over-between-arms' meeting pose) where a drop between the two grips is the main risk.
 
 - **In**: `receiver_pose` Se3Pose
-- **Out**: `receiver_grip` float, `giver_grip` float
-- **Calls**: connector `robot.close_gripper`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.open_gripper`, `robot.wait_steps`
+- **Out**: `receiver_grip` float, `giver_grip` float, `handover_shift_m` float, `approach_yaw_deg` float, `min_clearance_m` float
+- **Calls**: connector `robot.close_gripper`, `robot.describe_arm`, `robot.forward_kinematics`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.open_gripper`, `robot.solve_ik`, `robot.wait_steps`
 - **Scripts**: [`clamp_handover`](skills/handing-over-with-synchronized-clamping/scripts/clamp_handover.py)
 - **Exits**:
   - `handed_over`: The receiver closed on the object (jaws over 0.05), the giver then opened and backed out 6 cm, and the receiver still holds.
   - `receiver_missed`: The receiver's jaws closed to empty; it opened and backed out, and the giver never opened (it still holds the object).
   - `dropped`: The giver held nothing to begin with, or the receiver's jaws read empty after the giver let go.
-  - `unreachable`: The receiver's pre-grasp or grasp move was refused (routed or raised); nothing was released.
+  - `unreachable`: No IK for the giver's hold and the receiver's pre-grasp and grasp at the handover point or at any of its moves along the line between the hands (nothing moved), or the receiver's approach moves were refused; nothing was released.
+  - `no_clearance`: Every receiver approach tried was predicted, or read at the grasp, under margin (10 mm) from the giver's arm; the receiver backed off open and the giver still holds.
 
 ### holding-steady-while-other-arm-acts
 
