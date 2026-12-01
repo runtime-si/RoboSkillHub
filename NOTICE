@@ -939,3 +939,7 @@ adapts the Parallel / Sequence tick semantics and ParallelPolicy of py_trees
 (https://github.com/splintered-reality/py_trees, py_trees/composites.py,
 py_trees/common.py), BSD-3-Clause, Copyright (c) 2020 Daniel Stonier; the
 license is skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/LICENSE.py_trees.
+skills/pushing-to-a-target-region-with-residual-physics/scripts/push_to_region.py is adapted from
+ActivePusher (https://github.com/elpis-lab/ActivePusher, models/physics.py), MIT,
+Copyright (c) 2025 Elpis Lab; licence in the bundle's LICENSE.activepusher, the file's header lists
+the changes.

@@ -1,0 +1,27 @@
+{
+  "skill": "pushing-to-a-target-region-with-residual-physics",
+  "inputs": {
+    "region_center": "Vec3",
+    "region_half_extents": "Vec3",
+    "object_half_extents": "Vec3"
+  },
+  "outputs": {
+    "final_xy_yaw": {"$ref": "push.final_xy_yaw"},
+    "error_m": {"$ref": "push.error_m"},
+    "history": {"$ref": "push.history"}
+  },
+  "nodes": {
+    "push": {
+      "type": "script",
+      "script": "scripts/push_to_region.py",
+      "inputs": {
+        "region_center": {"$ref": "in.region_center"},
+        "region_half_extents": {"$ref": "in.region_half_extents"},
+        "object_half_extents": {"$ref": "in.object_half_extents"}
+      }
+    }
+  },
+  "edges": [["START", "push"], ["push", "END"]],
+  "exit": {"router_field": "route", "success_values": ["in_region", "max_pushes", "lost_object"]},
+  "on_error": "unreachable"
+}
