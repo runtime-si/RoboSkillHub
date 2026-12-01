@@ -35,6 +35,7 @@ gap:
     requires_gpu: true
   tools:
     - dinov2.embed_regions: DINOv2 unit embeddings of boxes or masks of one RGB frame ([mask-pooled patch tokens | CLS]).
+    - dinov2.embed_patches: DINOv2 unit patch tokens of one frame or box, a square grid (skills/verifying-assembly-state-anomalydino).
 ---
 
 # dinov2

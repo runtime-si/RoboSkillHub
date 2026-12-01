@@ -232,6 +232,49 @@ def _patch_share(cm: np.ndarray, grid: int) -> np.ndarray:
     return cv2.resize(cm.astype(np.float32), (grid, grid), interpolation=cv2.INTER_AREA).reshape(-1)
 
 
+class PatchResult(TypedDict):
+    patches: np.ndarray  # [grid_h * grid_w, C] unit patch tokens, row-major
+    grid: list[int]  # [grid_h, grid_w]
+    box: list[int]  # [x1, y1, x2, y2] px of the frame that was encoded
+    model: str
+
+
+@tool(
+    name="dinov2.embed_patches",
+    summary="DINOv2 unit patch tokens of one RGB frame (or a box of it) resized to image_size x image_size: a [grid*grid, C] grid for patch-level matching (AnomalyDINO).",
+    tags=("perception",),
+)
+def embed_patches(
+    image: np.ndarray, box: list[Any] | None = None, image_size: int = 448
+) -> PatchResult:
+    """Patch tokens of ``image`` (HxWx3 uint8 RGB), or of ``box`` [x1, y1, x2, y2] px cut from it,
+    stretched to a square ``image_size`` (a multiple of 14) so frames of one view line up patch by patch."""
+    img = np.asarray(image)
+    if img.ndim != 3 or img.shape[2] < 3:
+        raise ToolError(f"dinov2: image must be HxWx3, got {img.shape}")
+    if image_size % 14:
+        raise ToolError("dinov2: image_size must be a multiple of 14")
+    h, w = img.shape[:2]
+    if box is None:
+        x1, y1, x2, y2 = 0, 0, w, h
+    else:
+        b = [box[k] for k in ("x1", "y1", "x2", "y2")] if isinstance(box, dict) else list(box)
+        x1, y1 = max(0, int(b[0])), max(0, int(b[1]))
+        x2, y2 = min(w, int(round(b[2]))), min(h, int(round(b[3])))
+        if x2 - x1 < 2 or y2 - y1 < 2:
+            raise ToolError(f"dinov2: box {box} is empty in a {w}x{h} frame")
+    try:
+        rt = _get_runtime()
+        _, pat = rt.encode([np.ascontiguousarray(img[y1:y2, x1:x2, :3].astype(np.uint8))], image_size)
+    except ToolError:
+        raise
+    except Exception as e:  # noqa: BLE001 - model load / CUDA failures surface as a perception failure
+        raise PerceptionFailed(f"dinov2: {type(e).__name__}: {e}") from e
+    g = image_size // rt.patch
+    return {"patches": _unit(pat[0]).astype(np.float32), "grid": [g, g],
+            "box": [x1, y1, x2, y2], "model": rt.name}  # fmt: skip
+
+
 @tool(
     name="dinov2.embed_regions",
     summary="DINOv2 embeddings of regions (boxes or masks) of one RGB frame: unit vectors [mask-pooled patch tokens | CLS]; compare by dot product.",

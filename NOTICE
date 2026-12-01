@@ -27,6 +27,10 @@ tools/curve/_trackdlo.py is vendored from TrackDLO
 (https://github.com/RMDLO/trackdlo, MIT); its license is
 tools/curve/LICENSE.trackdlo.
 
+skills/verifying-assembly-state-anomalydino/scripts/score_anomaly.py is adapted from AnomalyDINO
+(https://github.com/dammsi/AnomalyDINO @ dd35b0f1f6ff6146d196fe4efd3457a58ebcb1e0, src/detection.py
+and src/post_eval.py), Apache-2.0; the file's header lists the changes.
+
 skills/pushing-objects/scripts/push_object.py is adapted from RoboRSI
 (https://github.com/nssmd/RoboRSI,
 roborsi/embodied/skills/base/push_object/libero/policy.py), Apache-2.0; the
