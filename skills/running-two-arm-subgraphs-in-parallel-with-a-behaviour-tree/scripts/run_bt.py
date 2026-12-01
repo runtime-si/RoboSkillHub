@@ -44,8 +44,8 @@ REGION_TIMEOUT = 30.0
 a few of the YAM twin's longest single moves (a 0.4 m carry takes ~6 s)."""
 
 POLICIES = ("all", "one")
-BOTH_ARMS = {"robot.get_observation", "robot.describe_robot"}
-"""Robot tools that read both arms; arm_id is not injected."""
+BOTH_ARMS = {"robot.get_observation", "robot.describe_robot", "robot.wait_steps"}
+"""Robot tools that take no arm_id (they read both arms, or wait on the clock); arm_id is not injected."""
 
 
 class Output(TypedDict):

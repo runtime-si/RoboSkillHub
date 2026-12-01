@@ -65,7 +65,8 @@ Each branch is `{"arm_id": a, "steps": [{"skill": name, "inputs": {...},
 
 - A leaf is a hub skill's canonical `run`, in its own thread, with a context
   that injects the branch's `arm_id` into every `robot.*` call except the
-  two-arm reads (`robot.get_observation`, `robot.describe_robot`).
+  ones that take none (`robot.get_observation`, `robot.describe_robot`,
+  `robot.wait_steps`).
 - Parallel (py_trees `composites.Parallel`): ticked every `TICK = 0.02` s; the
   first FAILURE fails it; `all` = SuccessOnAll, `one` = SuccessOnOne. Running
   branches are stopped (py_trees' `stop(INVALID)`) by raising at their next
@@ -88,8 +89,19 @@ FakeContext unit tests
 (`tests/bundles/test_running_two_arm_subgraphs_in_parallel_with_a_behaviour_tree.py`):
 arm binding, SuccessOnAll, SuccessOnOne stopping the slow branch, a failing
 branch stopping the other, the region mutex serialising two steps (and timing
-out), and the invalid inputs. The simulation check in the station twin is
-pending (not run).
+out), the invalid inputs, and the arm-less tools not getting an `arm_id`.
+
+YAM station twin (cross-arm collisions on, two 30 mm cubes 0.55 m apart, each
+arm picking its own and placing it 8 cm off): not clean. With both branches
+moving at once the arms were pulled towards the middle and their fingertips
+touched (0.1 mm, 87 of 102 polls under 2 mm), both hovers timed out 12-34 cm
+short. The connector's servo keeps one setpoint law for both arms
+(robosimstudio_policy_agent/servo.py `move` resets `self.law`), so two blocking
+moves from two threads overwrite each other's setpoints. The tree needs a
+connector whose per-arm moves can overlap (or that runs them one at a time,
+as the YAM dual motion server does); on robosimstudio's servo do not use it
+until that is per-arm. The twin check also found `robot.wait_steps` being sent
+an `arm_id` (fixed).
 
 ## Source
 

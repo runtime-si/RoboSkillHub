@@ -33,7 +33,14 @@ class Robot:
             time.sleep(0.05)
             return {"reached": True}
 
-        return {"robot.go_to_pose": go, "robot.get_observation": lambda **kw: {"kw": kw}}
+        def wait(steps=30, timeout_s=0.0):
+            return {"waited": steps}
+
+        return {
+            "robot.go_to_pose": go,
+            "robot.get_observation": lambda **kw: {"kw": kw},
+            "robot.wait_steps": wait,
+        }
 
 
 def _skill(moves=1, route="done", delay=0.0, log=None):
@@ -141,6 +148,7 @@ def test_two_arm_reads_are_not_bound(bt):
 
     def look(ctx):
         seen.append(ctx.tool("robot.get_observation")["kw"])
+        ctx.tool("robot.wait_steps", steps=5)
         return {"route": "done"}
 
     bt.RUNNERS["look"] = (look, None)
