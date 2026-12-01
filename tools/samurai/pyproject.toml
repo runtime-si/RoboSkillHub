@@ -9,7 +9,7 @@ license = { text = "Apache-2.0" }
 dependencies = [
   "graph-as-policy-core",
   # SAMURAI's fork of the sam2 package (its kalman_filter and memory selection), pinned.
-  "sam2 @ git+https://github.com/yangchris11/samurai@76ba195984892b0d1e3db5d9c9f90bb62175680a#subdirectory=sam2",
+  "sam-2 @ git+https://github.com/yangchris11/samurai@76ba195984892b0d1e3db5d9c9f90bb62175680a#subdirectory=sam2",
   "torch>=2.7",
   "huggingface_hub>=0.23",
   "pillow>=10",

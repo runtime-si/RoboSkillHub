@@ -84,13 +84,31 @@ Env: `GAP_SAMURAI_MODEL` (`base_plus` default, `large`, `small`, `tiny`),
 
 ## Measured
 
-Not yet: no GPU host was available (the GCP pool could not be started,
-gcloud reauthentication failed; the AutoDL hosts timed out). The planned
-check: the recorded pen-station videos (`yam_gap/pens/runs/*/videos`, real
-station, several look-alike pens), one pen boxed on the first frame,
-SAMURAI against `sam2.track` on identity switches (the box jumping to
-another pen, from hand labels every 10 frames) and lost frames. CPU unit
-tests cover the contract with the predictor faked
+Real pen station, 2026-11-30, GCP RTX PRO 6000, `base_plus`: the left wrist
+camera clip `pens/runs/real-g4a/videos/20261109_171630/left_wrist_000.mp4`
+(640x480, frames 0-599 at stride 2 = 300 frames; the camera moves over the
+pen holder with ~14 capped pens, then the gripper reaches in and covers
+part of it). Five caps boxed by hand on frame 0 (orange, yellow, red, light
+green, dark green; each has same-shape neighbours a cap-width away), each
+tracked by `samurai.track` and by `sam2.track` (tools/sam2, the same
+sam2.1-hiera-base-plus weights). Identity was scored by colour: a frame is
+off-identity when under 30 % of the mask's saturated pixels have the hue
+the mask had on frame 0, a switch is 3 such frames in a row.
+
+| tracker | frames present (5 caps) | off-identity frames | switches | s / 300 frames |
+| --- | --- | --- | --- | --- |
+| samurai.track | 1274 / 1500 | 11 | 1 | 10 (16 with load) |
+| sam2.track | 1272 / 1500 | 11 | 1 | 4 (20 with load) |
+
+The two trackers agree almost everywhere (per-cap median mask IoU between
+them 0.97-0.99); the one switch, in both, is the yellow cap from frame ~270
+when the gripper covers it and the mask moves off the cap onto the occluder. The red
+cap leaves the frame after ~90 frames in both. So on this clip (slow camera,
+look-alikes static) SAMURAI's motion model gives nothing over plain SAM 2.1
+and costs ~2.5x the propagation time; the case it is built for, a fast move
+or a held part passing look-alikes, is not in this check. The colour score
+cannot see a jump between two caps of the same colour (two blues here, not
+tracked). CPU unit tests cover the contract with the predictor faked
 (`tests/bundles/test_samurai.py`).
 
 ## Gotchas
@@ -101,4 +119,6 @@ tests cover the contract with the predictor faked
   wrist camera during a fast move) breaks the prediction the same way it
   helps on a fixed camera.
 - `sam2` is also the name of upstream Meta's package: the bundle's own
-  environment must not have both installed.
+  environment must not have both installed. The fork's distribution name is
+  `sam-2` (the import name is `sam2`); a `sam2 @ git+...` requirement fails
+  `uv sync` with a metadata name mismatch.

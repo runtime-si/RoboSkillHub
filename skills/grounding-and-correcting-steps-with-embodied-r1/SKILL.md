@@ -90,12 +90,15 @@ null, `correction_points`, `detail`.
 CPU unit tests with FakeContext (`tests/bundles/test_embodied_r1.py`): every
 exit, the frame from the camera, `assume_failed`, and the tool's parsing.
 
-Live: **pending: no GPU host** (the GCP pool could not be started, gcloud
-reauthentication failed; AutoDL timed out). The planned check is R1.5
-against `gemini-er.point` on the real station frames
-(`g_sota_frames_20261103-1421`): points inside hand-labelled masks for the
-affordance and place queries, and the success question on frames before and
-after a placement.
+Live (2026-11-30, the pointing half only; numbers in tools/embodied-r1):
+on 12 object queries over 3 real station frames, `embodied-r1.point` (R1.5)
+put its first point on the named part 9 times, `gemini-er.point` 8 and 9
+times in two runs. R1.5 left 2 queries empty and once pointed at a
+look-alike cap; it took 1.6 s a call on an RTX PRO 6000. The run found that
+R1.5's `<point>[[x, y]]</point>` replies were mapped as pixels (points
+clipped to the frame corner), fixed in the tool. Not yet measured: the
+success question (`query_yes_no`) on frames before and after a step, and
+the OFG / RRG correction points.
 
 ## Limits
 

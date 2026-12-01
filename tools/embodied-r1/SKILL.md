@@ -86,13 +86,30 @@ R1.5 is 4 safetensors shards (~17 GB, bf16 ~20 GB VRAM); R1-3B ~8 GB. Env:
 
 ## Measured
 
-Not yet: no GPU host was available when this bundle was written (the GCP
-pool could not be started: gcloud reauthentication failed; the AutoDL hosts
-timed out). CPU unit tests cover the parsing, the coordinate mapping and the
-tool contract with the model faked (`tests/bundles/test_embodied_r1.py`).
-The comparison planned: R1.5 against `gemini-er.point` on the real station
-frames (`g_sota_frames_20261103-1421`), points inside hand-labelled part
-masks.
+Real station frames, 2026-11-30, R1.5 on a GCP RTX PRO 6000 against
+`gemini-er.point` (gemini-robotics-er-2-preview, run twice): 12 REG queries
+on 3 frames (`g_sota_frames_20261103-1421/frame_01.png`, the first top and
+left-wrist frames of `pens/runs/real-g4a`), a hit when the first point is
+inside a hand-drawn box of the named part.
+
+| pointer | hits / 12 | no answer | s / call |
+| --- | --- | --- | --- |
+| embodied-r1.point (R1.5) | 9 | 2 (laptop, black pen: empty `<answer>`) | 1.6 median (after a ~60 s load) |
+| gemini-er.point, run 1 / run 2 | 8 / 9 | 4 / 3 (different queries each run) | 2.7 / 2.6 |
+
+Every point either model gave was on the named part except one: R1.5
+pointed at the red cap for "the orange pen cap" (a look-alike two caps
+away). Large parts (pegboard, grippers, metal plate, pen holder) were hits
+for both. R1.5 answered the pen caps (yellow, red) gemini-er often returned
+nothing for; gemini-er found the laptop and the black pen R1.5 left empty.
+
+R1.5 writes `<point>[[x, y]]</point>` (not only `point_2d`) and both forms
+are on the 0-1000 grid; the first version of the bundle read the `<point>`
+form as R1-3B pixels and returned points clipped to the frame corner
+(fixed, `test_r15_point_tag_reply_is_on_the_1000_grid`). `query` /
+`query_yes_no` were not measured. CPU unit tests cover the parsing, the
+coordinate mapping and the tool contract with the model faked
+(`tests/bundles/test_embodied_r1.py`).
 
 ## Gotchas
 

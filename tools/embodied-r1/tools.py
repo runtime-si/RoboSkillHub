@@ -271,6 +271,21 @@ def prefetch() -> None:
     snapshot_download(repo_id=source, revision=revision, repo_type="model")
 
 
+def _answers_norm1000() -> bool:
+    """R1.5 (Qwen3-VL) answers on the 0-1000 grid whether it writes ``point_2d`` or ``<point>[[x, y]]``."""
+    try:
+        source, _ = _model_source()
+    except ValueError:
+        return False
+    if source in MODELS:
+        return source == "IffYuan/Embodied-R1.5"
+    try:
+        with open(os.path.join(source, "config.json")) as f:
+            return json.load(f).get("model_type", "").startswith("qwen3")
+    except (OSError, ValueError):
+        return False
+
+
 def _image(image: Any, name: str) -> np.ndarray:
     arr = np.ascontiguousarray(np.asarray(image))
     if arr.ndim != 3 or arr.shape[2] != 3 or arr.dtype != np.uint8:
@@ -313,6 +328,8 @@ def point(image: np.ndarray, instruction: str, mode: str = "REG", label: str = "
         raise ToolError(f"{name}: instruction is empty")
     reply, seen = _ask(arr, TEMPLATES[mode].format(instruction=str(instruction).strip()), name)
     raw, kind = parse_points(reply)
+    if kind == "pixels" and _answers_norm1000():
+        kind = "norm1000"
     H, W = arr.shape[:2]
     pts = to_frame(raw, kind, W, H, seen)
     lab = label or str(instruction)
