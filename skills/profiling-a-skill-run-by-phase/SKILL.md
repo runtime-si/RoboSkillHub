@@ -22,6 +22,7 @@ metadata:
       authors: [runtime-si]
     notes: Phase is by tool name; gaps after a motion count as settle, other gaps as client time (other).
 gap:
+  requires: {connector: [robot.describe_robot, robot.describe_arm, robot.forward_kinematics, robot.grasp_frame]}
   allowed_tools:
     - robot.get_observation
     - robot.describe_robot

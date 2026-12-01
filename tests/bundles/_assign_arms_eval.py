@@ -26,7 +26,10 @@ for t in range(30):
     wps = [list(a + (b - a) * s) for s in np.linspace(0, 1, 12)]
     out = A.run(ctx, waypoints=wps)
     one = any(
-        all(arms.solve_ik({"position": dict(zip("xyz", w, strict=False))}, arm_id=k)["success"] for w in wps)
+        all(
+            arms.solve_ik({"position": dict(zip("xyz", w, strict=False))}, arm_id=k)["success"]
+            for w in wps
+        )
         for k in (0, 1)
     )
     rows.append((one, out["route"], out["n_handovers"], len(out["unreachable_waypoints"])))
