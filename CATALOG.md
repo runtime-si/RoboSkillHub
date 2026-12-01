@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 192 skills, 4 policies, 1 recipe and 2 papers.
+36 tools, 193 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -161,6 +161,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`grasping-with-feedback`](#grasping-with-feedback) | execute | Approaches a supplied grasp pose, closes the gripper and checks available grasp evidence through a configured workcell… | yam_i2rt |
 | [`grasping-with-planner`](#grasping-with-planner) | execute | Top-down grasping via a fast axis-locked linear descend with a collision-aware cuRobo fallback. | any, *tuned on* panda |
 | [`handing-over-between-arms`](#handing-over-between-arms) | execute | Hands the object one arm holds to the other arm. | any, 2 arms |
+| [`handing-over-with-synchronized-clamping`](#handing-over-with-synchronized-clamping) | execute | Hands a held object from one arm to the other with both hands closed on it at once. | any, 2 arms |
 | [`holding-steady-while-other-arm-acts`](#holding-steady-while-other-arm-acts) | execute | One arm holds an object still. | any, 2 arms |
 | [`inserting-a-held-peg-top-down`](#inserting-a-held-peg-top-down) | execute | Inserts a peg that one arm holds top-down (tip below the fingers) into a perceived hole straight down. | any |
 | [`inserting-a-peg-with-pose-refinement`](#inserting-a-peg-with-pose-refinement) | execute | Inserts a held peg into a perceived hole in three stages. | any |
@@ -2311,6 +2312,23 @@ Hands the object one arm holds to the other arm - the donor carries it to a hand
   - `receiver_missed`: The receiver could not reach its pre-grasp pose with either wrist solution, stopped short moving in, or closed to the stop; the receiver opened and backed off, the donor never opened and still holds the object at the handover pose.
   - `dropped`: The donor's jaws were at the stop at the start (nothing held), or the receiver's jaws ran to the stop after the donor opened, while it backed out, or as the receiver drew back; `detail` says when.
   - `donor_stuck`: The donor could not reach the handover pose (it still holds the object), its jaws did not open (both hands hold it), or it opened but could not back out; also routed when donor_arm equals receiver_arm or the connector reports no separate receiver arm.
+
+### handing-over-with-synchronized-clamping
+
+execute · robots: any, 2 arms · tasks: pick-place, bimanual · Apache-2.0 · v0.2.0 · [`SKILL.md`](skills/handing-over-with-synchronized-clamping/SKILL.md) · [upstream](https://github.com/muhammad-mahad/dual-arm-dlo-collision-avoidance/blob/main/simulation/demo_pick_cube.py)
+
+Hands a held object from one arm to the other with both hands closed on it at once - the receiver opens, comes in along its approach to the given grasp pose and closes while the giver still holds; only when the receiver's jaws read a hold does the giver open and back out, and the receiver's hold is checked again after that. Before anything moves both arms' IK is checked at the handover point (moved along the line between the hands when it fails), and the receiver closes only where its arm is predicted and read at least 10 mm clear of the giver's (else it backs off and comes in along another approach). Use for an in-air handover (from handing-over-between-arms' meeting pose) where a drop between the two grips is the main risk.
+
+- **In**: `receiver_pose` Se3Pose
+- **Out**: `receiver_grip` float, `giver_grip` float, `handover_shift_m` float, `approach_yaw_deg` float, `min_clearance_m` float
+- **Calls**: connector `robot.close_gripper`, `robot.describe_arm`, `robot.forward_kinematics`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.go_to_pose`, `robot.go_to_pose_cartesian`, `robot.open_gripper`, `robot.solve_ik`, `robot.wait_steps`
+- **Scripts**: [`clamp_handover`](skills/handing-over-with-synchronized-clamping/scripts/clamp_handover.py)
+- **Exits**:
+  - `handed_over`: The receiver closed on the object (jaws over 0.05), the giver then opened and backed out 6 cm, and the receiver still holds.
+  - `receiver_missed`: The receiver's jaws closed to empty; it opened and backed out, and the giver never opened (it still holds the object).
+  - `dropped`: The giver held nothing to begin with, or the receiver's jaws read empty after the giver let go.
+  - `unreachable`: No IK for the giver's hold and the receiver's pre-grasp and grasp at the handover point or at any of its moves along the line between the hands (nothing moved), or the receiver's approach moves were refused; nothing was released.
+  - `no_clearance`: Every receiver approach tried was predicted, or read at the grasp, under margin (10 mm) from the giver's arm; the receiver backed off open and the giver still holds.
 
 ### holding-steady-while-other-arm-acts
 
