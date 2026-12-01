@@ -18,8 +18,9 @@ from gap import NodeContext
 
 logger = logging.getLogger(__name__)
 
-CRUISE_ABOVE_RIM = 0.12
-"""Height of the object's lowest point over the rim during the carry [m]."""
+CRUISE_ABOVE_RIM = 0.06
+"""Height of the object's lowest point over the rim during the carry [m]. At 0.12 the YAM twin's left
+arm stopped ~1 cm short over a bin 30 cm in front of it (servo timeout); 0.06 reached every time."""
 
 DROP_MARGIN = 0.03
 """Gap between the object's lowest point and the rim at release [m]; TidyBot drops from 0.3 m."""
@@ -177,7 +178,7 @@ def run(
         out["detail"] = f"descent to release: {why}"
         return out
     out["release_height_m"] = round(
-        release - (float(bin_floor_z) if bin_floor_z is not None else float(rim[2])), 4
+        release - (float(rim[2]) if mode == "drop" else float(bin_floor_z)), 4
     )
     ctx.tool("robot.open_gripper", **arm)
     go(cruise)

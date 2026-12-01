@@ -48,7 +48,7 @@ TidyBot's `drop` primitive is its `place` motion with `place_height` 0.3: the ar
 goes to a pose over the receptacle at a fixed height and opens. Here the release
 height comes from the bin and the object instead of being fixed.
 
-1. Lift to cruise height (`cruise_above_rim_m`, 12 cm) and carry over `rim_center`.
+1. Lift to cruise height (`cruise_above_rim_m`, 6 cm) and carry over `rim_center`.
 2. **Choose drop or place.** Drop if the opening leaves at least `lateral_margin_m`
    (15 mm) on each side of the object's larger half extent. Otherwise place, which needs
    `bin_floor_z`: the object's lowest point goes 5 mm above the floor.
@@ -61,9 +61,29 @@ height comes from the bin and the object instead of being fixed.
 `release_height_m` is the fall height above the rim for a drop, or above the floor for a
 place.
 
+## Twin check
+
+YAM station twin, left arm, a walled bin 50 mm high with a square opening 1x / 2x / 3x the
+object's longer side, 30 cm in front of the pick spot. A 30 mm cube and a 48 x 24 x 8 mm
+domino-sized block, each run once with the skill's own choice and once forced to place.
+
+| opening | drop: landed | place: landed | release over rim (drop) | arm steps, drop / place |
+|---|---|---|---|---|
+| 1x | - (chose place) | 0/2 | - | - |
+| 2x | 2/2 | 2/2 | 30 mm | 100 / 124-127 |
+| 3x | 2/2 | 2/2 | 30 mm | 100 / 124-130 |
+
+- Every landing rested within 2 mm of the opening centre.
+- The drop saves about a fifth of the arm's servo steps over a place, which comes from the
+  shorter descent.
+- At 1x there is no clearance. The place descent jams on the rim, the move is not reached and
+  the skill returns `unreachable` without opening the jaws.
+- The first runs used a 12 cm cruise height. The arm then stopped about 1 cm short over the
+  bin with a servo `timeout`, so the default is now 6 cm. A move reported as not reached now
+  also counts when the tool centre reads back within 12 mm.
+
 ## Limits
 
-- No twin numbers yet: the GPU pool did not start when this was ported (see the PR).
 - The bin is treated as an axis-aligned rectangle in the world frame. A rotated bin
   needs its opening expressed in that frame.
 - A tall or bouncy object can tip out after landing. The check reads only where it

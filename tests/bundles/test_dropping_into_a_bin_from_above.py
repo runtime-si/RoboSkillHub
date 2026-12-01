@@ -99,7 +99,7 @@ def test_empty_hand(drop):
 
 def test_refused_carry(drop):
     out = drop.run(FakeContext(Station(refuse=True).tools()), **ARGS)
-    assert out["route"] == "unreachable" and "cruise" in out["detail"]
+    assert out["route"] == "unreachable" and "carry" in out["detail"]
 
 
 def test_timeout_within_tolerance_counts_as_arrived(drop):
@@ -110,3 +110,9 @@ def test_timeout_within_tolerance_counts_as_arrived(drop):
 def test_timeout_far_off_is_unreachable(drop):
     st = Station(timeout_off=0.05)
     assert drop.run(FakeContext(st.tools()), **ARGS)["route"] == "unreachable"
+
+
+def test_drop_release_height_is_over_the_rim_even_with_a_floor(drop):
+    out = drop.run(FakeContext(Station().tools()), **ARGS, bin_floor_z=0.01)
+    assert out["mode"] == "drop"
+    assert out["release_height_m"] == pytest.approx(drop.DROP_MARGIN)
