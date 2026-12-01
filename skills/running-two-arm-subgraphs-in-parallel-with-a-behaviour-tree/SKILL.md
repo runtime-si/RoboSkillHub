@@ -9,6 +9,7 @@ description: Runs one sequence of hub skills per arm at the same time under a
   fails as soon as one branch fails or waits too long for a region. Use when
   two arms each have their own chain of hub skills that should overlap in
   time and only meet in known shared zones; it predicts no clearance itself.
+  The connector must keep a setpoint per arm (concurrent moves).
 license: Apache-2.0
 compatibility: requires gap>=0.1
 metadata:
@@ -18,7 +19,7 @@ metadata:
     stage: execute
     embodiments: [any]
     arms: 2
-    version: 0.1.0
+    version: 0.1.1
     tasks: [bimanual]
     provenance:
       authors: [runtime-si]
@@ -91,17 +92,28 @@ arm binding, SuccessOnAll, SuccessOnOne stopping the slow branch, a failing
 branch stopping the other, the region mutex serialising two steps (and timing
 out), the invalid inputs, and the arm-less tools not getting an `arm_id`.
 
-YAM station twin (cross-arm collisions on, two 30 mm cubes 0.55 m apart, each
-arm picking its own and placing it 8 cm off): not clean. With both branches
-moving at once the arms were pulled towards the middle and their fingertips
-touched (0.1 mm, 87 of 102 polls under 2 mm), both hovers timed out 12-34 cm
-short. The connector's servo keeps one setpoint law for both arms
-(robosimstudio_policy_agent/servo.py `move` resets `self.law`), so two blocking
-moves from two threads overwrite each other's setpoints. The tree needs a
-connector whose per-arm moves can overlap (or that runs them one at a time,
-as the YAM dual motion server does); on robosimstudio's servo do not use it
-until that is per-arm. The twin check also found `robot.wait_steps` being sent
-an `arm_id` (fixed).
+**The connector needs per-arm setpoints.** Each branch sends blocking moves
+from its own thread, so the connector must keep a separate setpoint (servo
+law) per arm and advance both in one shared rollout tick. A connector with one
+setpoint for both arms lets two concurrent moves overwrite each other: on
+robosimstudio's stock servo (`robosimstudio_policy_agent/servo.py`, `move`
+resets the one `self.law`) the arms were pulled towards the middle and their
+fingertips touched (0.1 mm, 87 of 102 polls under 2 mm), both hovers timing out
+12-34 cm short. A server that runs one arm's move at a time (the YAM dual
+motion server) is safe too, but the branches then interleave move by move.
+
+YAM station twin (cross-arm collisions on, the station's two cubes 0.55 m apart, each
+arm picking its own and placing it 8 cm off, mesh gap polled every 20 ms):
+
+| connector | run | route | placed | place error | contact polls (< 2 mm) | least arm gap | rollout steps |
+|---|---|---|---|---|---|---|---|
+| stock servo (one setpoint) | parallel | hovers timed out | 0/2 | - | 87/102 | 0.1 mm | - |
+| dual servo (per-arm setpoints, shared tick) | parallel | all_succeeded | 2/2 | 0.6 / 0.6 mm | 0/29 | 404 mm | 645 |
+| dual servo | one after the other | all_succeeded | 2/2 | 0.2 / 0.7 mm | 0/35 | 404 mm | 896 |
+
+In parallel the two pick-and-places took 645 steps against 896 run one after
+the other. The twin check also found `robot.wait_steps` being sent an
+`arm_id` (fixed).
 
 ## Source
 
