@@ -27,9 +27,7 @@ gap:
     object_half_extents: Vec3
   produces_outputs:
     pushes: int
-    final_xy_yaw: list
     error_m: float
-    history: list
     detail: string
   exit_conditions:
     in_region: The observed object centre lies within the region's half extents of its centre (possibly after 0 pushes).
