@@ -930,3 +930,6 @@ Embodied-R1 (https://github.com/pickxiguapi/Embodied-R1 at 41c4f683db87,
 inference_example.py CONF_MODE prompt templates and
 eval/hf_inference_where2place.py parse_points_from_output), Apache-2.0: adapted
 in tools/embodied-r1/tools.py; the file's header lists the changes.
+SAMURAI (https://github.com/yangchris11/samurai at 76ba19598489,
+scripts/demo.py), Apache-2.0: adapted in tools/samurai/tools.py; the file's
+header lists the changes. The bundle installs SAMURAI's sam2 fork unmodified.
