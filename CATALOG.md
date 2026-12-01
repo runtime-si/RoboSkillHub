@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 190 skills, 4 policies, 1 recipe and 2 papers.
+36 tools, 191 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -121,6 +121,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`planning-articulation-opening`](#planning-articulation-opening) | plan | Plans the hand's path that opens a drawer or a door it already holds by the handle. | any |
 | [`planning-brick-assembly-order`](#planning-brick-assembly-order) | plan | Orders the bricks of a stud-grid design for a robot that presses each one down from above. | any |
 | [`planning-held-object-motion`](#planning-held-object-motion) | plan | Plans the carry and engagement phases for an already-held rigid object. | any |
+| [`planning-time-optimal-dual-arm-motions-with-curobo`](#planning-time-optimal-dual-arm-motions-with-curobo) | plan | Plans both YAM arms at once as one 12-DoF cuRobo robot (inter-arm collision checked on the tools/yam-spheres model… | yam-bimanual |
 | [`rebuilding-a-fallen-domino-segment`](#rebuilding-a-fallen-domino-segment) | plan | Plans the rebuild of a fallen segment in a domino line, one tile at a time. | any |
 | [`routing-parts-to-sort-bins-by-id-and-colour`](#routing-parts-to-sort-bins-by-id-and-colour) | plan | Sorts parts dropped one at a time on a staging pad into bins. | any |
 | [`scheduling-tasks-across-two-arms-for-minimum-makespan`](#scheduling-tasks-across-two-arms-for-minimum-makespan) | plan | Assigns a list of tasks to two arms and times them for the shortest total time (makespan). | any, 2 arms |
@@ -1697,6 +1698,20 @@ Plans the carry and engagement phases for an already-held rigid object: a cleara
 - **Exits**:
   - `planned`: A carry plan or an engagement plan was produced.
   - `blocked`: No feasible symmetry-equivalent held-object orientation was found, or the direct strategy was requested without an approach pose.
+
+### planning-time-optimal-dual-arm-motions-with-curobo
+
+plan · robots: yam-bimanual · tasks: bimanual · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/planning-time-optimal-dual-arm-motions-with-curobo/SKILL.md)
+
+Plans both YAM arms at once as one 12-DoF cuRobo robot (inter-arm collision checked on the tools/yam-spheres model with its 15 mm margin) and times the path for the shortest makespan under joint velocity, acceleration and jerk limits, returning per-arm joint tracks for the station's stream_joints op and timed waypoints for move connectors. Use when both arms must reach goals together and total task time matters more than moving one arm at a time; needs a CUDA GPU with tools/curobo's cuRobo.
+
+- **In**: `start` JointState, `goal` JointState
+- **Out**: `tracks` Trajectory, `waypoints` Trajectory, `makespan_s` float, `min_inter_arm_sphere_m` float
+- **Scripts**: [`plan_dual_arm`](skills/planning-time-optimal-dual-arm-motions-with-curobo/scripts/plan_dual_arm.py)
+- **Exits**:
+  - `planned`: A collision-free 12-DoF trajectory was found and timed; `tracks` hold it at `hz` (default 30).
+  - `no_path`: cuRobo found no feasible trajectory, or the goal itself collides (`detail` says which).
+  - `start_in_collision`: The start overlaps on the sphere model (arm-arm or within an arm); `detail` lists the link pairs.
 
 ### rebuilding-a-fallen-domino-segment
 
