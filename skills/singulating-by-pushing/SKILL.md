@@ -54,6 +54,7 @@ gap:
     singulated: The open fingers of a top-down grasp fit around the target with FIT_MARGIN to spare - already at the start (nothing pushed) or, by the hand's travel, after `pushes` short pushes; re-perceive before grasping.
     still_cluttered: Pushes ran out (max_pushes), a push came up short (under half its length), or no usable heading would increase the fingers' clearance; the hand is open and lifted.
     unreachable: The closed hand fits behind the target in no heading before the first push, the target is wider than the opening along every grasp axis, or a hover, descent or lift was refused; the hand is open.
+    hand_geometry_unknown: Neither `opening` / `hand` nor robot.describe_gripper (`width_fit.at_open_m`, else `span_m`) gives the jaw opening; `detail` names the missing field. Nothing moved.
   canonical_scripts:
     - singulate_by_pushing: scripts/singulate_by_pushing.py
   examples:
@@ -69,7 +70,8 @@ what crowds it.
 ## What "singulated" means here
 
 A top-down grasp opens to `opening` (robot.describe_gripper's
-`width_fit.at_open_m`, else `span_m`, else the YAM's 94 mm) and closes along
+`width_fit.at_open_m`, else `span_m`; 94 mm on a YAM linear_4310, for
+example; with none the skill exits `hand_geometry_unknown`) and closes along
 one of the target box's two horizontal axes. Each open fingertip is a
 `finger_thickness` x `finger_width` rectangle just outside the opening. The
 fingers' **clearance** is the least distance from those rectangles to any
@@ -125,8 +127,10 @@ without moving, when they do).
   things that can be pushed or must not be hit; the table is not a
   neighbour.
 - `need` ("both"), `grasp_heading_deg` (none): which grasp must fit (above).
-- `opening`, `finger_thickness` (0 = from describe_gripper, else the
-  constants), `finger_width` (20 mm), `hand_radius` (10 mm).
+- `opening` (0 = from `hand`, else describe_gripper; required from one of
+  them), `finger_thickness` (0 = from describe_gripper, else the constant),
+  `finger_width` (20 mm), `hand_radius` (10 mm), `hand` (describe_gripper's
+  shape, used instead of asking the robot).
 - `push_step` (0.04 m), `max_pushes` (3), `standoff` (0.02 m),
   `hover_clearance` (0.08 m), `reach_tolerance` (0.02 m).
 - `workspace` (none): `{x_min, x_max, y_min, y_max}`; the target stays inside
@@ -135,8 +139,8 @@ without moving, when they do).
 
 ## The constants, and why
 
-- **`OPENING = 0.094` m**: the linear_4310's span as a real YAM station's
-  describe_gripper reports it; used only when the connector states none.
+- **The opening** comes from the robot (a real YAM station's describe_gripper
+  reports the linear_4310's 94 mm span); there is no default.
 - **`FINGER_THICKNESS = 10 mm`, `FINGER_WIDTH = 20 mm`, `HAND_RADIUS = 10 mm`**:
   estimates of the tapered linear_4310 blade tips; describe_gripper reports
   `pad_thickness_m: 0` (unmeasured), so they are parameters. They decide which

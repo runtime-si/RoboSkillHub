@@ -187,6 +187,12 @@ def domino_world(seed: int, *, slots: int = 5, **faults) -> dict:
         },
         "feeder": {"pieces": sorted(station.pieces, key=lambda n: int(n[1:]))},
         "gripper_id": "fake",
+        # the fake station's robot.describe_gripper (a YAM linear_4310's numbers)
+        "gripper": {
+            "span_m": 0.094,
+            "max_grasp_width_m": 0.086,
+            "finger": {"stated": True, "reach_m": 0.0102},
+        },
         "table_z": 0.0,
         "grasp": {
             "T_object_TCP": {

@@ -1296,6 +1296,7 @@ Settles what a scene reconstruction from a fixed head or overhead camera left in
   - `inconsistent`: Some doubt was seen, but for at least one quantity fewer than half of the views that read it on their own agree with the fused value (a neighbour inside the crop, a selection that catches two objects, an object that moved between views); that doubt's values are returned with every view's reading and are not written to the twin.
   - `no_view`: Some doubt's view poses were reached and framed the target, but its points were too few (under 20 within its radius), or an asked quantity no view could read (no band seen round, no surface height for a height, fewer than 4 lean slices); `failures` and `points_per_view` say which.
   - `not_reachable`: For some doubt no view pose on any given arm cleared the surface floor (tool 12 cm over it) and the standoff (finger reach + 30 mm from every doubted point), passed the IK preview, was reached within 15 mm and showed the target in the image; `failures` lists every attempt. Nothing was measured for it.
+  - `hand_geometry_unknown`: Neither `finger_reach` / `hand` nor robot.describe_gripper (`finger.reach_m`, used when `finger.stated`) gives the fingertips' reach below the tool centre, so the standoff is unknown; `detail` names the missing field and the arm. Nothing moved.
 
 ### scanning-the-board-into-a-wrist-mosaic
 
@@ -1994,6 +1995,7 @@ Proposes top-down parallel-jaw grasps on small flat parts packed close together 
   - `proposed`: At least one grasp fits (the target's, or any part's without a target mask); `grasps` are best first, and the best one's position, close_heading_deg, jaw_width_m, tip_z / tool_z and grasp_pose (robot.grasp_frame's rotation at the tool centre) are flattened. Nothing moved.
   - `too_crowded`: Parts were seen but no fingertip footprint fits beside any of them down to half their height, or every fit has another part between the jaws; `pieces` says why per part. Spread or singulate them (singulating-by-pushing), then call again.
   - `nothing_graspable`: No part stands out of the support (too thin for the depth noise, or none in view), every part is wider than the hand or offers the plates only corners, the target mask covers no depth, or the frame has too few depth pixels; `reason` says which.
+  - `hand_geometry_unknown`: Neither `tip_reach` / `max_width` / `hand` nor robot.describe_gripper gives the fingertip reach past the tool centre (`finger.reach_m`, used when `finger.stated`) or the widest opening (`max_grasp_width_m`, else `span_m`); `detail` names the missing field. Nothing was read or moved.
 
 ### sampling-labeled-points-in-mask
 
@@ -2018,11 +2020,13 @@ Chooses where a two-finger gripper should hold a jigsaw piece, and along which d
 
 - **In**: -
 - **Out**: `closing_yaw_deg` float, `grip_width_m` float, `clearance_m` float, `n_clear` int
+- **Calls**: connector `robot.describe_gripper`
 - **Scripts**: [`select_grip`](skills/selecting-a-grip-clear-of-placed-neighbours/scripts/select_grip.py)
 - **Exits**:
   - `grip_found`: A grip at the slot keeps both fingertip footprints (plus release travel) at least min_clearance (0.5 mm) from every placed neighbour; grip_point, closing_yaw_deg, grip_width_m and contacts are in board metres at the slot.
   - `only_offset_place`: No grip is clear at the slot, but the piece can be set down offset_m away (up to 0.6 cell) clear of the neighbours with a clear grip there, then pushed into the slot (seating-a-piece-by-wiggle-search's offset-push); the grip is given at the offset pose.
   - `no_clear_grip`: No grip clears at the slot and no offset placement clears (typically three or four sides already placed), or no grip spans the piece within the gripper's opening, or the input could not be used; the least-bad grip is still returned for a release-above-and-press strategy.
+  - `hand_geometry_unknown`: Neither `max_opening` / `hand` nor robot.describe_gripper (`width_fit.at_open_m`, else `span_m`) gives the widest jaw opening; `detail` names the missing field. Nothing was computed.
 
 ### selecting-free-placement-spots
 
@@ -3076,6 +3080,7 @@ Pushes a target clear of the objects crowding it until a top-down grasp's open f
   - `singulated`: The open fingers of a top-down grasp fit around the target with FIT_MARGIN to spare - already at the start (nothing pushed) or, by the hand's travel, after `pushes` short pushes; re-perceive before grasping.
   - `still_cluttered`: Pushes ran out (max_pushes), a push came up short (under half its length), or no usable heading would increase the fingers' clearance; the hand is open and lifted.
   - `unreachable`: The closed hand fits behind the target in no heading before the first push, the target is wider than the opening along every grasp axis, or a hover, descent or lift was refused; the hand is open.
+  - `hand_geometry_unknown`: Neither `opening` / `hand` nor robot.describe_gripper (`width_fit.at_open_m`, else `span_m`) gives the jaw opening; `detail` names the missing field. Nothing moved.
 
 ### sliding-along-a-cable
 

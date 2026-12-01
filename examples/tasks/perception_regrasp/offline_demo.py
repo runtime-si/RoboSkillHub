@@ -25,6 +25,7 @@ import numpy as np
 
 from roboskillhub.runtime.task import validate
 from roboskillhub.tasks.perception_regrasp import (
+    GripperSpec,
     MaskedObject,
     RgbdFrame,
     RgbdProvider,
@@ -38,6 +39,9 @@ from roboskillhub.tasks.perception_regrasp import (
     propose_grasps,
 )
 from roboskillhub.tasks.perception_regrasp.regrasp import _resting_pose
+
+YAM_HAND = GripperSpec(max_opening_m=0.094, max_grasp_width_m=0.086, tip_reach_m=0.0102)
+"""A YAM linear_4310 as its robot.describe_gripper states it."""
 
 SPEC = domino()
 TABLE_IN_BASE = -0.033  # arm base 33 mm over the table, as on the station twin (illustrative)
@@ -60,7 +64,7 @@ def perceive() -> dict:
     ).observe()[0]
     v1 = obs.to_v1()
     validate("Observation", v1)
-    cands = propose_grasps("d1", obs.T_frame_object, SPEC, "world", 0.0)
+    cands = propose_grasps("d1", obs.T_frame_object, SPEC, "world", 0.0, YAM_HAND)
     feasible = [c for c in cands if c.feasible]
     return {
         "data": "synthetic (pose6d _synth.render, D405 noise model)",
@@ -79,7 +83,7 @@ def plan(start_xy, start_yaw, goal_xy, goal_yaw, staging=True) -> dict:
     Tg = _resting_pose(SPEC, 0, 1.0, math.radians(goal_yaw), goal_xy, TABLE_IN_BASE)
     truth = {"timestamp_s": 100.0, "frame_id": "base", "objects": {"d1": {"T_frame_object": T0}}}
     obs = SimTruthProvider(lambda: truth, {"d1": SPEC}, table_z=TABLE_IN_BASE).observe()[0]
-    wc = Workcell("base", TABLE_IN_BASE, np.eye(4), YamIk())
+    wc = Workcell("base", TABLE_IN_BASE, np.eye(4), YamIk(), YAM_HAND)
     r = plan_reorient_or_regrasp(
         obs,
         SPEC,

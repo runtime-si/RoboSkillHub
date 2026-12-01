@@ -10,6 +10,7 @@ from _perception_regrasp_helpers import SPEC, resting
 from roboskillhub.runtime.task import offline_context, run_task_skill, validate
 from roboskillhub.tasks.perception_regrasp import (
     SKILLS,
+    GripperSpec,
     ObjectObservation,
     Uncertainty,
     _hub,
@@ -25,11 +26,14 @@ from roboskillhub.tasks.perception_regrasp import (
 from roboskillhub.tasks.perception_regrasp.frames import T_to_pose, make_T, rot_x, rot_z
 from roboskillhub.tasks.perception_regrasp.objects import to_contract_frame
 
+YAM_HAND = GripperSpec(max_opening_m=0.094, max_grasp_width_m=0.086, tip_reach_m=0.0102)
+"""A YAM linear_4310 as its robot.describe_gripper states it."""
+
 T0 = resting("lying", yaw=0.0)
 
 
 def _held(t=10.0):
-    c = next(c for c in propose_grasps("d1", T0, SPEC, "world", 0.0) if c.feasible)
+    c = next(c for c in propose_grasps("d1", T0, SPEC, "world", 0.0, YAM_HAND) if c.feasible)
     return c, prior_from_grasp(c, SPEC, "yam_left", t)
 
 
@@ -133,7 +137,7 @@ def test_bindings_for_domino_slot_and_lego_cell():
     assert np.allclose(placed[:3, 3], slot[:3, 3], atol=1e-9)
     b = lego_brick((2, 4))
     Tb = make_T(position=[0.3, 0, b.size_m[2] / 2])
-    cb = next(x for x in propose_grasps("b1", Tb, b, "world", 0.0) if x.feasible)
+    cb = next(x for x in propose_grasps("b1", Tb, b, "world", 0.0, YAM_HAND) if x.feasible)
     hb = prior_from_grasp(cb, b, "yam_left", 1.0)
     plate = make_T(rot_z(0.2), [0.35, -0.1, 0.0])
     rb = bind_lego_mating(

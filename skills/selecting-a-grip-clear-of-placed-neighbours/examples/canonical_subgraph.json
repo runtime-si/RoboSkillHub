@@ -23,6 +23,6 @@
     }
   },
   "edges": [["START", "grip"], ["grip", "END"]],
-  "exit": {"router_field": "route", "success_values": ["grip_found", "only_offset_place"]},
+  "exit": {"router_field": "route", "success_values": ["grip_found", "only_offset_place", "hand_geometry_unknown"]},
   "on_error": "no_clear_grip"
 }

@@ -93,16 +93,27 @@ def test_arm_id_is_passed_only_when_set(script):
     assert not ctx.calls_to("robot.grasp_frame")
 
 
-def test_without_describe_gripper_the_station_defaults_hold(script):
+def test_without_describe_gripper_the_given_geometry_holds(script):
     sc = render([rect(0.0, 0.0, 0.0158, 0.0318)], 0.0096)
 
     def missing(**kw):
         raise ToolError("robot.describe_gripper", "not served")
 
     ctx = FakeContext({"robot.describe_gripper": missing, "robot.grasp_frame": {"rotation": TOP_A}})
-    out = script.run(ctx, camera_frame=sc.frame, mask=sc.mask(0))
+    out = script.run(ctx, camera_frame=sc.frame, mask=sc.mask(0), tip_reach=0.012, max_width=0.08)
     assert out["route"] == "proposed"
-    assert out["tool_z"] == pytest.approx(out["tip_z"] + script.TIP_REACH)
+    assert out["tool_z"] == pytest.approx(out["tip_z"] + 0.012)
+    out = script.run(ctx, camera_frame=sc.frame, mask=sc.mask(0), hand=HAND)
+    assert out["tool_z"] == pytest.approx(out["tip_z"] + 0.0102)
+
+
+def test_unknown_hand_geometry_is_hand_geometry_unknown(script):
+    sc = render([rect(0.0, 0.0, 0.0158, 0.0318)], 0.0096)
+    ctx = _ctx(hand={"span_m": 0.094, "finger": {"stated": False}})
+    out = script.run(ctx, camera_frame=sc.frame, mask=sc.mask(0))
+    assert out["route"] == "hand_geometry_unknown"
+    assert "finger.reach_m" in out["detail"]
+    assert not ctx.calls_to("robot.get_observation")
 
 
 def test_wider_than_the_hand_is_nothing_graspable(script):
@@ -364,7 +375,7 @@ def test_ignore_mask_drops_pixels(script):
 def test_example_declares_every_route():
     ex = json.loads((SKILL_DIR / "examples" / "canonical_subgraph.json").read_text())
     declared = set(ex["exit"]["success_values"]) | {ex["on_error"]}
-    assert declared == {"proposed", "too_crowded", "nothing_graspable"}
+    assert declared == {"proposed", "too_crowded", "nothing_graspable", "hand_geometry_unknown"}
     assert ex["exit"]["router_field"] == "route"
 
 

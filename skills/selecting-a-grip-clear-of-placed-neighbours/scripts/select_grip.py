@@ -13,12 +13,15 @@ it can be put down and gripped (then pushed in).
 
 from __future__ import annotations
 
+import logging
 import math
 from typing import Any, TypedDict
 
 import cv2
 import numpy as np
 from gap import NodeContext
+
+logger = logging.getLogger(__name__)
 
 RES_M = 0.0002
 """Raster resolution [m]: 0.2 mm, a tenth of a 2 mm fingertip margin."""
@@ -39,10 +42,6 @@ MIN_CLEARANCE_M = 0.0005
 """Least distance between a fingertip's footprint (with its release travel) and a placed
 neighbour for the grip to count as clear: about 1.5 px of wrist-camera outline error at
 0.3 mm per px. The arm's placement error is not in it; raise it to cover that."""
-
-MAX_OPENING_M = 0.094
-"""Widest the jaws open (YAM linear_4310, robot.describe_gripper width_fit at_open_m in the
-hub's tests). A grip wider than this minus 2 * APPROACH_MARGIN_M is skipped."""
 
 APPROACH_MARGIN_M = 0.003
 """Extra opening on each side while the open hand comes down over the piece at the pick."""
@@ -260,6 +259,22 @@ def _grips(
     return out
 
 
+def _max_opening(ctx: NodeContext | None, hand: dict[str, Any] | None, arm_id: int) -> float | None:
+    """The widest jaw opening [m]: the caller's `hand`, else robot.describe_gripper's
+    width_fit.at_open_m or span_m; None when neither states one."""
+    described: dict[str, Any] = dict(hand or {})
+    if not described and ctx is not None:
+        try:
+            got = ctx.tool("robot.describe_gripper", **({"arm_id": int(arm_id)} if arm_id else {}))
+            described = got if isinstance(got, dict) else {}
+        except Exception as exc:  # routed as hand_geometry_unknown by the caller
+            logger.info(
+                "selecting-a-grip-clear-of-placed-neighbours: no gripper description (%s)", exc
+            )
+    value = (described.get("width_fit") or {}).get("at_open_m") or described.get("span_m")
+    return float(value) if value and float(value) > 0.0 else None
+
+
 def run(
     ctx: NodeContext,
     target_outline: Any = None,
@@ -278,10 +293,12 @@ def run(
     finger_thickness: float = FINGER_THICKNESS_M,
     release_travel: float = RELEASE_TRAVEL_M,
     min_clearance: float = MIN_CLEARANCE_M,
-    max_opening: float = MAX_OPENING_M,
+    max_opening: float | None = None,
     min_grip: float = MIN_GRIP_M,
     allow_offset: bool = True,
     top_k: int = 5,
+    hand: dict[str, Any] | None = None,
+    arm_id: int = 0,
 ) -> Output:
     """Pick the contact pair and closing direction for placing one piece into its slot.
 
@@ -291,7 +308,19 @@ def run(
     ``image_yaw_deg`` is the board angle of the image's +u axis) with its body centre on
     ``slot_center``. The placed neighbours are ``neighbour_outlines`` (board metres) or
     ``occupied_cells`` ([[col, row], ...]) with ``cell_size`` and ``board_origin`` (the
-    corner of cell (0, 0); +x along columns, +y along rows)."""
+    corner of cell (0, 0); +x along columns, +y along rows).
+
+    ``max_opening`` is the widest the jaws open [m]; unset, it is ``hand``'s (or
+    robot.describe_gripper's) width_fit.at_open_m, else span_m, and with neither the route
+    is "hand_geometry_unknown"."""
+    if max_opening is None:
+        max_opening = _max_opening(ctx, hand, arm_id)
+    if max_opening is None:
+        return {
+            "route": "hand_geometry_unknown",
+            "detail": "span_m (the widest the jaws open) unknown: pass max_opening or `hand`, or "
+            "serve robot.describe_gripper with span_m / width_fit.at_open_m",
+        }
     params = {
         "finger_width": float(finger_width),
         "finger_thickness": float(finger_thickness),

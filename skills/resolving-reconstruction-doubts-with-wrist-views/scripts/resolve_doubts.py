@@ -50,10 +50,6 @@ STANDOFF_MARGIN = 0.03
 may come to any doubted point [m]. tuned_on: pen probe, closest look (mid_cap, 75 deg,
 0.15 m) put the tool centre 41 mm from its target with the fingers' reach 10 mm: 40 mm."""
 
-DEFAULT_FINGER_REACH = 0.0102
-"""Fingertips below the tool centre when robot.describe_gripper does not say [m]: the
-YAM linear_4310's TIP_REACH."""
-
 TRANSIT_OVER_TARGETS = 0.10
 """Height over the highest doubted point at which the hand crosses between views [m].
 Not tuned: the probe moved straight between planned poses; this keeps the open fingers
@@ -235,14 +231,23 @@ def _arm_rig(ctx: NodeContext, obs: dict[str, Any], arm: int, camera: str | None
     }
 
 
-def _standoff(ctx: NodeContext, arm: int) -> float:
-    reach = DEFAULT_FINGER_REACH
-    try:
-        hand = ctx.tool("robot.describe_gripper", **_on_arm(arm)) or {}
-        reach = float((hand.get("finger") or {}).get("reach_m") or reach)
-    except Exception as exc:  # optional: the YAM's reach stands in
-        logger.info("%s: no gripper description (%s)", SKILL, exc)
-    return reach + STANDOFF_MARGIN
+def _finger_reach(
+    ctx: NodeContext, arm: int, finger_reach: float | None, hand: dict[str, Any] | None
+) -> float | None:
+    """Fingertips below the tool centre [m]: the caller's `finger_reach`, else `hand`'s or
+    robot.describe_gripper's finger.reach_m when finger.stated; None when nothing states it."""
+    if finger_reach is not None:
+        return float(finger_reach)
+    finger = dict((hand or {}).get("finger") or {})
+    if finger.get("reach_m") is None:
+        try:
+            described = ctx.tool("robot.describe_gripper", **_on_arm(arm)) or {}
+            finger = dict(described.get("finger") or {}) if isinstance(described, dict) else {}
+        except Exception as exc:  # routed as hand_geometry_unknown by the caller
+            logger.info("%s: no gripper description (%s)", SKILL, exc)
+    if finger.get("stated", True) and finger.get("reach_m") is not None:
+        return float(finger["reach_m"])
+    return None
 
 
 def _look(
@@ -260,7 +265,7 @@ def _look(
     reached, and shows the target."""
     arm, tool_cam = rig["arm"], rig["tool_cam"]
     target = np.asarray(doubt["point"], dtype=float)
-    standoff = _standoff(ctx, arm)
+    standoff = rig["standoff"]
     side = rig["start"][:3, 3][:2] - target[:2]
     az0 = (
         math.degrees(math.atan2(side[1], side[0]))
@@ -466,6 +471,8 @@ def run(
     check_reach: bool = True,
     reach_tolerance: float = REACH_TOLERANCE,
     return_to_start: bool = True,
+    finger_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
 ) -> Output:
     items = [geo.normalize_doubt(d, i) for i, d in enumerate(doubts or [])]
     out: Output = {
@@ -482,6 +489,17 @@ def run(
         out["detail"] = "no doubts given"
         return out
     arms = [int(a) for a in (arm_ids if arm_ids else [arm_id])]
+    standoffs: dict[int, float] = {}
+    for a in arms:
+        reach = _finger_reach(ctx, a, finger_reach, hand)
+        if reach is None:
+            out["route"] = "hand_geometry_unknown"
+            out["detail"] = (
+                f"finger.reach_m (fingertips below the tool centre, arm {a}) unknown: pass "
+                "finger_reach or `hand`, or serve robot.describe_gripper with a stated finger reach"
+            )
+            return out
+        standoffs[a] = reach + STANDOFF_MARGIN
     if surface_z is None:
         try:
             ws = ctx.tool("robot.describe_workspace", **_on_arm(arms[0])) or {}
@@ -500,7 +518,11 @@ def run(
     transit_z = max(float(t[2]) for t in targets) + TRANSIT_OVER_TARGETS
 
     obs = ctx.tool("robot.get_observation")
-    rigs = [r for a in arms if (r := _arm_rig(ctx, obs, a, camera)) is not None]
+    rigs = [
+        {**r, "standoff": standoffs[a]}
+        for a in arms
+        if (r := _arm_rig(ctx, obs, a, camera)) is not None
+    ]
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     folder = Path(out_dir) if out_dir else None
     if folder:

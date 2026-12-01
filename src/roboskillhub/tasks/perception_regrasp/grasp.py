@@ -1,4 +1,4 @@
-"""Parallel-jaw grasp candidates on a known box for the YAM linear_4310 gripper.
+"""Parallel-jaw grasp candidates on a known box for a parallel-jaw gripper.
 
 Each candidate states its TCP target, approach direction, jaw widths,
 ``T_TCP_object``, contact patch, the checks it passed or failed (jaw span, contact
@@ -8,12 +8,11 @@ station's lowest TCP height, neighbour overlap) and the score terms. The current
 not execute anything.
 
 Hand geometry (TCP frame: +z approach out of the fingers, +y the jaw closing
-axis): fingertips 10.2 mm past the TCP (the station measurement every hub YAM skill
-uses, ``TIP_REACH``); the finger, housing and wrist boxes are the extents of the
+axis): the jaw span, widest grasp and fingertip reach past the TCP are the robot's
+(``GripperSpec.from_description`` over robot.describe_gripper: 94 mm, 86 mm and
+10.2 mm on a YAM linear_4310, for example); the finger, housing and wrist boxes are the extents of the
 i2rt linear_4310 / link5 meshes in the TCP frame at six openings (the station
-twin's ``gripper_envelope``), rounded outward. The jaw span limits are the
-station's (94 mm span, ``max_grasp_width_m`` 86 mm, as in
-proposing-parallel-grasps-in-tight-clusters). The finger thickness along the jaw
+twin's ``gripper_envelope``), rounded outward. The finger thickness along the jaw
 motion (10 mm) is that skill's estimate, unmeasured.
 """
 
@@ -32,11 +31,11 @@ from .objects import ObjectSpec, to_contract_frame
 
 @dataclass(frozen=True)
 class GripperSpec:
-    name: str = "yam_linear_4310"
-    max_opening_m: float = 0.094
-    max_grasp_width_m: float = 0.086
+    max_opening_m: float
+    max_grasp_width_m: float
+    tip_reach_m: float
+    name: str = "parallel_jaw"
     min_grasp_width_m: float = 0.002
-    tip_reach_m: float = 0.0102
     finger_thickness_m: float = 0.010
     finger_half_width_tip_m: float = 0.008
     """Half the fingertip's extent across the jaw motion over its last 30 mm."""
@@ -100,8 +99,39 @@ class GripperSpec:
     def to_dict(self) -> dict[str, Any]:
         return {k: getattr(self, k) for k in self.__dataclass_fields__}
 
+    @classmethod
+    def from_description(cls, described: dict[str, Any], **overrides: Any) -> GripperSpec:
+        """From robot.describe_gripper's reply: ``span_m`` (or ``width_fit.at_open_m``),
+        ``max_grasp_width_m`` and ``finger.reach_m`` (when ``finger.stated``). Raises
+        ``HandGeometryUnknown`` naming the fields neither it nor ``overrides`` give."""
+        d = described or {}
+        finger = d.get("finger") or {}
+        found: dict[str, Any] = {
+            "max_opening_m": (d.get("width_fit") or {}).get("at_open_m") or d.get("span_m"),
+            "max_grasp_width_m": d.get("max_grasp_width_m"),
+            "tip_reach_m": finger.get("reach_m") if finger.get("stated", True) else None,
+        }
+        found = {k: v for k, v in found.items() if v is not None}
+        found.update(overrides)
+        names = {"max_opening_m": "span_m", "max_grasp_width_m": "max_grasp_width_m",
+                 "tip_reach_m": "finger.reach_m"}  # fmt: skip
+        missing = [names[k] for k in names if found.get(k) is None]
+        if missing:
+            raise HandGeometryUnknown(missing)
+        if d.get("name") and "name" not in found:
+            found["name"] = str(d["name"])
+        return cls(**{k: (float(v) if k in names else v) for k, v in found.items()})
 
-LINEAR_4310 = GripperSpec()
+
+class HandGeometryUnknown(ValueError):
+    """The gripper's geometry is not stated; ``fields`` names what is missing."""
+
+    def __init__(self, fields: list[str]):
+        self.fields = list(fields)
+        super().__init__(
+            f"hand_geometry_unknown: {', '.join(self.fields)} not stated by robot.describe_gripper "
+            "(pass a GripperSpec or the description)"
+        )
 
 
 @dataclass(frozen=True)
@@ -202,7 +232,7 @@ _AX = ("x", "y", "z")
 
 def candidate_frames(
     spec: ObjectSpec,
-    gripper: GripperSpec = LINEAR_4310,
+    gripper: GripperSpec,
     tilts_deg: tuple[float, ...] = (0.0,),
     offsets_frac: tuple[float, ...] = (0.0, 0.6, -0.6),
     closing_axes: tuple[int, ...] | None = None,
@@ -356,7 +386,7 @@ def propose_grasps(
     spec: ObjectSpec,
     frame_id: str,
     table_z: float,
-    gripper: GripperSpec = LINEAR_4310,
+    gripper: GripperSpec,
     limits: GraspLimits = DEFAULT_LIMITS,
     neighbours: list[tuple[str, np.ndarray, ObjectSpec]] | None = None,
     tilts_deg: tuple[float, ...] = (0.0,),

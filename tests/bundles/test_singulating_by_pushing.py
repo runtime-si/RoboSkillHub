@@ -263,14 +263,26 @@ def test_opening_comes_from_describe_gripper(script):
     assert out["required_gap"] == pytest.approx((0.05 - 0.03) / 2 + 0.006 + 0.003)
 
 
-def test_describe_gripper_missing_falls_back_to_the_yam(script):
+def test_describe_gripper_missing_takes_the_given_opening(script):
     def missing(**kw):
         raise ToolError("robot.describe_gripper", "not served")
 
     arm = Arm()
     arm.gripper = missing
-    out = script.run(arm.ctx(), target_obb=TARGET, neighbour_obb=cube(0.50, 0.10))
+    out = script.run(arm.ctx(), target_obb=TARGET, neighbour_obb=cube(0.50, 0.10), opening=0.094)
     assert out["required_gap"] == pytest.approx((0.094 - 0.03) / 2 + 0.010 + 0.003)
+    out = script.run(
+        arm.ctx(), target_obb=TARGET, neighbour_obb=cube(0.50, 0.10), hand={"span_m": 0.08}
+    )
+    assert out["required_gap"] == pytest.approx((0.08 - 0.03) / 2 + 0.010 + 0.003)
+
+
+def test_unknown_opening_is_hand_geometry_unknown(script):
+    arm = Arm(gripper={"finger": {"stated": False}})
+    out = script.run(arm.ctx(), target_obb=TARGET, neighbour_obb=cube(0.435, 0.10))
+    assert out["route"] == "hand_geometry_unknown"
+    assert "span_m" in out["detail"]
+    assert out["pushes"] == 0
 
 
 def test_workspace_keeps_the_target_inside(script):

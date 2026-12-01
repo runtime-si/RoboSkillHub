@@ -9,6 +9,7 @@ import pytest
 
 from roboskillhub.runtime.task import validate
 from roboskillhub.tasks.perception_regrasp import (
+    GripperSpec,
     ObjectObservation,
     SimTruthProvider,
     Uncertainty,
@@ -30,6 +31,9 @@ from roboskillhub.tasks.perception_regrasp.frames import (
     rot_z,
     rotation_angle,
 )
+
+YAM_HAND = GripperSpec(max_opening_m=0.094, max_grasp_width_m=0.086, tip_reach_m=0.0102)
+"""A YAM linear_4310 as its robot.describe_gripper states it."""
 
 SPEC = domino()
 
@@ -142,7 +146,7 @@ def test_a_centroid_without_orientation_is_not_a_6d_pose():
 
 def test_held_and_grasp_candidates_validate_as_v1():
     T = make_T(position=[0.3, 0, SPEC.size_m[2] / 2])
-    c = propose_grasps("d1", T, SPEC, "world", 0.0)[0]
+    c = propose_grasps("d1", T, SPEC, "world", 0.0, YAM_HAND)[0]
     validate("GraspCandidate", c.to_v1())
     h = prior_from_grasp(c, SPEC, "yam_left", 10.0).to_v1()
     validate("HeldObject", h)

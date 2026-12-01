@@ -63,10 +63,15 @@ def fake(gc, monkeypatch):
     return runtime
 
 
+SPAN = 0.094
+"""A YAM linear_4310's span_m, as its robot.describe_gripper states it."""
+
+
 def propose(gc, *args, **kwargs):
     """``grconvnet.propose`` on the Cornell checkpoint's 224 px input at native resolution."""
     kwargs.setdefault("checkpoint", "cornell-rgbd")
     kwargs.setdefault("zoom", 1.0)
+    kwargs.setdefault("gripper_width_max", SPAN)
     return gc.propose(*args, **kwargs)
 
 
@@ -100,7 +105,7 @@ def test_tool_registered_with_its_schema(tool_registry):
         schema.inputs
     )
     assert schema.inputs["n"].default == 10
-    assert schema.inputs["gripper_width_max"].default == pytest.approx(0.094)
+    assert schema.inputs["gripper_width_max"].default is None
     assert {"grasps", "n_too_wide", "crop", "timing"} <= set(schema.outputs)
 
 
@@ -226,7 +231,7 @@ def test_crop_sizes(gc, fake):
 def test_defaults_are_the_depth_only_checkpoint_at_four_thirds_zoom(gc, monkeypatch):
     runtime = FakeRuntime(300, peaks=[(150, 150, 0.8)])
     monkeypatch.setattr(gc, "_get_runtime", lambda key: (runtime, 0.0))
-    out = gc.propose(rgb(), table(), K)
+    out = gc.propose(rgb(), table(), K, gripper_width_max=SPAN)
     assert out["checkpoint"] == "jacquard-d" and runtime.calls[0].shape == (1, 300, 300)
     assert out["crop"]["side"] == 225.0 and out["crop"]["scale"] == pytest.approx(0.75)
 
@@ -378,6 +383,7 @@ def test_world_width_is_the_span_check(gc, fake):
         ({"object_fill": 2.0}, "object_fill"),
         ({"zoom": 0.0}, "zoom"),
         ({"gripper_width_max": 0.0}, "gripper_width_max"),
+        ({"gripper_width_max": None}, "gripper_width_max is required"),
         ({"roi": [10, 10, 5, 20]}, "roi must be"),
         ({"checkpoint": "imagenet"}, "checkpoint must be one of"),
     ],

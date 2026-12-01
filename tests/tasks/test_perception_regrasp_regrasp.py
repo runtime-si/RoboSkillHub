@@ -19,6 +19,7 @@ from roboskillhub.runtime.task import primitive_skill_context, run_task_skill, v
 from roboskillhub.tasks.perception_regrasp import (
     SKILLS,
     CallableIk,
+    GripperSpec,
     SimTruthProvider,
     Workcell,
     YamIk,
@@ -43,6 +44,9 @@ from roboskillhub.tasks.perception_regrasp.objects import (
 )
 from roboskillhub.tasks.perception_regrasp.regrasp import _resting_pose
 
+YAM_HAND = GripperSpec(max_opening_m=0.094, max_grasp_width_m=0.086, tip_reach_m=0.0102)
+"""A YAM linear_4310 as its robot.describe_gripper states it."""
+
 TABLE = -0.033  # table in the arm-base frame
 DOWN = np.column_stack([[-1.0, 0, 0], [0, 1.0, 0], [0, 0, -1.0]])  # TCP z down, jaws along base y
 
@@ -61,7 +65,7 @@ def observe(T, t=100.0, frame="base"):
 
 
 def workcell(**kw):
-    return Workcell("base", TABLE, np.eye(4), YamIk(), **kw)
+    return Workcell("base", TABLE, np.eye(4), YamIk(), YAM_HAND, **kw)
 
 
 def test_fk_ik_round_trip_and_tcp_convention():
@@ -243,7 +247,7 @@ def test_pivot_risk_rejects_an_off_centre_pinch():
     T0 = lying((0.30, 0.0))
     off = [
         c
-        for c in propose_grasps("d1", T0, SPEC, "base", TABLE, tilts_deg=(30.0,))
+        for c in propose_grasps("d1", T0, SPEC, "base", TABLE, YAM_HAND, tilts_deg=(30.0,))
         if c.feasible and abs(c.offset_m) > 0.005
     ]
     assert off
@@ -294,6 +298,11 @@ def _request(goal_world):
         "T_W_base": T_to_pose(T_W_BASE, "world"),
         "allow_staging": False,
         "max_path_evals": 60,
+        "gripper": YAM_HAND.to_dict()
+        | {
+            "span_m": YAM_HAND.max_opening_m,
+            "finger": {"stated": True, "reach_m": YAM_HAND.tip_reach_m},
+        },
     }
 
 

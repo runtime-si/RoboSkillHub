@@ -45,7 +45,7 @@ gap:
   # object_name?, top?, bands_mm?, base_point?, lean_depth?, max_height?, prior?, write?}),
   # arm_ids, arm_id, camera, surface_z, tilts_deg, distances_m, azimuths_deg,
   # max_views_per_doubt, segmenter, out_dir, twin_path, keep_images, check_reach,
-  # reach_tolerance, return_to_start. Outputs also: doubts (per-doubt status, quantities,
+  # reach_tolerance, return_to_start, finger_reach (float, m), hand (describe_gripper's shape). Outputs also: doubts (per-doubt status, quantities,
   # views, failures), frames (camera_pose, tool_pose, intrinsics, file, rgb/depth when
   # kept), twin_updates (value, prior, write_to, source {views, frames, measured_at}).
   produces_outputs:
@@ -57,6 +57,7 @@ gap:
     inconsistent: Some doubt was seen, but for at least one quantity fewer than half of the views that read it on their own agree with the fused value (a neighbour inside the crop, a selection that catches two objects, an object that moved between views); that doubt's values are returned with every view's reading and are not written to the twin.
     no_view: Some doubt's view poses were reached and framed the target, but its points were too few (under 20 within its radius), or an asked quantity no view could read (no band seen round, no surface height for a height, fewer than 4 lean slices); `failures` and `points_per_view` say which.
     not_reachable: For some doubt no view pose on any given arm cleared the surface floor (tool 12 cm over it) and the standoff (finger reach + 30 mm from every doubted point), passed the IK preview, was reached within 15 mm and showed the target in the image; `failures` lists every attempt. Nothing was measured for it.
+    hand_geometry_unknown: Neither `finger_reach` / `hand` nor robot.describe_gripper (`finger.reach_m`, used when `finger.stated`) gives the fingertips' reach below the tool centre, so the standoff is unknown; `detail` names the missing field and the arm. Nothing moved.
   canonical_scripts:
     - resolve_doubts: scripts/resolve_doubts.py
   examples:
@@ -132,14 +133,18 @@ nearest the tool), `surface_z` (else `robot.describe_workspace`),
 `max_views_per_doubt`, `out_dir` (frames as npz with `rgb`, `depth_m`, `K`,
 `T_base_camera`, the probe's format, plus `measurements.json`), `twin_path`,
 `keep_images` (default: when there is no `out_dir`), `check_reach`,
-`reach_tolerance`, `return_to_start` (true).
+`reach_tolerance`, `return_to_start` (true), `finger_reach` [m] and `hand`
+(describe_gripper's shape): the fingertips' reach below the tool centre,
+else robot.describe_gripper's `finger.reach_m` when `finger.stated` (10.2 mm
+on a YAM linear_4310, for example); with none the skill exits
+`hand_geometry_unknown` before moving.
 
 ## What it does
 
 1. Reads the observation once: per arm, the wrist camera and its
    camera-to-tool transform from that frame's pose (no calibration file);
    the surface height from `robot.describe_workspace`, the fingers' reach
-   from `robot.describe_gripper`.
+   from `finger_reach` / `hand`, else `robot.describe_gripper`.
 2. Per doubt and arm, per tilt and azimuth, the nearest range whose look
    pose (the camera's optical axis through the point; the hand keeps its
    start roll, turned by the smallest rotation that aims the camera) keeps

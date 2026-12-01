@@ -459,6 +459,20 @@ def test_no_reachable_pose_is_not_reachable_and_nothing_moves(script):
     assert out["twin_updates"] == []
 
 
+def test_unknown_finger_reach_is_hand_geometry_unknown_and_nothing_moves(script):
+    rig = Rig()
+    ctx = rig.ctx(script, {"robot.describe_gripper": {"finger": {"stated": False}}})
+    out = script.run(ctx, doubts=[CAP])
+    assert out["route"] == "hand_geometry_unknown"
+    assert "finger.reach_m" in out["detail"]
+    assert rig.moves == []
+    # the caller's reach stands in for an unstated one
+    out = script.run(ctx, doubts=[CAP], finger_reach=0.02, azimuths_deg=AROUND)
+    assert out["route"] == "measured", out["detail"]
+    for m in rig.moves:
+        assert np.linalg.norm(m[:3, 3] - np.array(CAP["point"])) >= 0.02 + 0.03 - 1e-9
+
+
 def test_an_empty_place_is_no_view_and_the_rest_is_still_measured(script):
     rig = Rig()
     ghost = dict(CAP, id="ghost", point=[0.30, 0.20, 0.10], write={})

@@ -16,7 +16,7 @@ Adapted from lianghongzhuo/PointNetGPD at commit 23d93922 (MIT):
   axis, z = minor axis), the points of the closing region as the network input
   (500 points resampled, 10 votes, the mean "good" (class 2) probability of
   the votes that agree with the majority). Changed: the closing region and the
-  finger / palm collision boxes are the YAM linear_4310's (``YAM_LINEAR_4310``),
+  finger / palm collision boxes are the caller's hand (``gripper``, required),
   not the Robotiq-85's the network was trained with (see SKILL.md).
 - ``dex-net/src/dexnet/grasping/grasp_sampler.py`` (``GpgGraspSampler``):
   candidates from a surface point's normal and its principal curvature axis,
@@ -56,21 +56,11 @@ CHECKPOINT_URL = (
 )
 CHECKPOINT_SHA256 = "5b7dea7f269c6345cb2ed862449c257fffa6dc6ffc459f1ec9b853971b035d61"
 
-#: YAM linear_4310 hand (i2rt blade tips), metres, measured on i2rt's
-#: linear_4310.xml. Each finger slides 0..47.5 mm, so the blade-tip gap at full
-#: open is 94 mm. finger_width (minor axis) 15.5 mm and finger_thickness
-#: (closing axis) 3.9 mm are the blade at its tip; the inner face is clear for
-#: 74 mm back from the tip (finger_length) before the finger yoke's crossbar,
-#: and palm_depth 81 mm runs from there to the top of the gripper housing.
-#: Stations fitted with other fingers (fin-ray) open less: pass the connector's
-#: ``robot.describe_gripper``.
-YAM_LINEAR_4310: dict[str, float] = {
-    "max_opening": 0.094,
-    "finger_width": 0.0155,
-    "finger_thickness": 0.0039,
-    "finger_length": 0.074,
-    "palm_depth": 0.081,
-}
+#: Fingertip footprint when ``gripper`` states none (the i2rt linear_4310 blade at its
+#: tip: 15.5 mm across, 3.9 mm along the closing axis). The opening, finger length and
+#: palm depth have no default: they are the robot's (``REQUIRED_GRIPPER``).
+FINGER_DEFAULTS: dict[str, float] = {"finger_width": 0.0155, "finger_thickness": 0.0039}
+REQUIRED_GRIPPER = ("max_opening", "finger_length", "palm_depth")
 
 #: Upstream's network input size, vote count and the fewest points it sends
 #: (kinect2grasp.py: input_points_num 500, repeat 10, minimal_points 20).
@@ -187,7 +177,7 @@ def check_grasp(
     points: np.ndarray,
     centre: np.ndarray,
     frame: np.ndarray,
-    gripper: dict[str, float] | None = None,
+    gripper: dict[str, Any] | None = None,
     table_z: float | None = None,
     min_points: int = MIN_POINTS,
     table_clearance: float = 0.002,
@@ -204,7 +194,7 @@ def check_grasp(
     closing axis (``normals`` per point; estimated when not given). The same
     test grades every proposer in the comparison.
     """
-    g = gripper or YAM_LINEAR_4310
+    g = _gripper(gripper)
     local = to_hand(points, centre, frame)
     r = regions(local, g)
     inside = local[r["closing"]]
@@ -513,13 +503,23 @@ def network_scores(locals_: list[np.ndarray], seed: int = 0) -> list[float]:
 
 
 def _gripper(gripper: dict[str, Any] | None) -> dict[str, float]:
-    g = dict(YAM_LINEAR_4310)
-    if gripper:
-        if "max_open_width_m" in gripper:
-            g["max_opening"] = float(gripper["max_open_width_m"])
-        for k in g:
-            if k in gripper:
-                g[k] = float(gripper[k])
+    """The hand's geometry [m]: ``max_opening`` (or robot.describe_gripper's ``span_m`` /
+    ``max_open_width_m``), ``finger_length`` and ``palm_depth`` required; raises naming
+    the missing ones."""
+    given = dict(gripper or {})
+    g = dict(FINGER_DEFAULTS)
+    for alias in ("max_open_width_m", "span_m"):
+        if given.get(alias) is not None and given.get("max_opening") is None:
+            given["max_opening"] = given[alias]
+    for k in (*FINGER_DEFAULTS, *REQUIRED_GRIPPER):
+        if given.get(k) is not None:
+            g[k] = float(given[k])
+    missing = [k for k in REQUIRED_GRIPPER if k not in g]
+    if missing:
+        raise ToolError(
+            f"pointnetgpd: gripper must state {', '.join(missing)} [m] (the robot's hand: "
+            "robot.describe_gripper's span_m for max_opening; no default)"
+        )
     return g
 
 
@@ -544,10 +544,10 @@ def propose(
         points: ``[N, 3]`` world points of the target (segmented: a mask's
             depth back-projected, table removed), metres.
         table_z: Support height; fingertips must stay 2 mm over it.
-        gripper: Hand geometry overrides (``max_opening``, ``finger_width``,
-            ``finger_thickness``, ``finger_length``, ``palm_depth``, or
-            ``robot.describe_gripper``'s ``max_open_width_m``). Default: the
-            YAM linear_4310.
+        gripper: Hand geometry [m], required: ``max_opening`` (or
+            ``robot.describe_gripper``'s ``span_m`` / ``max_open_width_m``),
+            ``finger_length``, ``palm_depth``; optional ``finger_width``,
+            ``finger_thickness``. Missing fields raise, naming them.
         n: Most grasps returned.
         n_samples: Surface points seeded.
         max_tilt_deg: Largest approach tilt from straight down.

@@ -30,6 +30,14 @@ def K():
     return registry
 
 
+YAM_GRIPPER = {
+    "span_m": 0.094,
+    "max_grasp_width_m": 0.086,
+    "finger": {"stated": True, "reach_m": 0.0102},
+}
+"""A YAM linear_4310's robot.describe_gripper."""
+
+
 def world(seed, **kw):
     return domino_world(seed, slots=SLOTS, **kw)
 
@@ -407,7 +415,7 @@ def test_propose_grasps_uses_the_station_floor_for_a_flat_brick(K):
            "timestamp_s": time.time(), "source": "sim_truth", "privileged": True,
            "confidence": 1.0, "uncertainty": {"position_m": 0.0001, "rotation_rad": 0.001},
            "visibility": "visible", "geometry": {"type": "box", "size_m": [0.016, 0.032, 0.0096]}}  # fmt: skip
-    req = {"observation": obs, "table_z": 0.0, "max_candidates": 4}
+    req = {"observation": obs, "table_z": 0.0, "max_candidates": 4, "gripper": YAM_GRIPPER}
     offline = SkillContext(task_id="t", request_id="r", privileged_allowed=True)
     station = SkillContext(
         task_id="t",
@@ -421,6 +429,25 @@ def test_propose_grasps_uses_the_station_floor_for_a_flat_brick(K):
     out = run_task_skill(K["perception.propose_grasps"], req, station)
     assert out["status"] == "succeeded", out["failure_type"]
     assert out["evidence"]["min_tcp_height_source"] == "station workspace_min_m[2]"
+
+
+def test_propose_grasps_without_gripper_geometry_is_hand_geometry_unknown(K):
+    from roboskillhub.runtime.task import SkillContext, run_task_skill
+
+    obs = {"object_id": "b1", "class": "lego_brick", "frame_id": "world",
+           "position_m": [0.2, -0.2, 0.0], "quaternion_xyzw": [0, 0, 0.7071068, 0.7071068],
+           "timestamp_s": time.time(), "source": "sim_truth", "privileged": True,
+           "confidence": 1.0, "uncertainty": {"position_m": 0.0001, "rotation_rad": 0.001},
+           "visibility": "visible", "geometry": {"type": "box", "size_m": [0.016, 0.032, 0.0096]}}  # fmt: skip
+    gripper = {"span_m": 0.094, "finger": {"stated": False}}
+    req = {"observation": obs, "table_z": 0.0, "gripper": gripper}
+    out = run_task_skill(
+        K["perception.propose_grasps"],
+        req,
+        SkillContext(task_id="t", request_id="r", privileged_allowed=True),
+    )
+    assert out["failure_type"] == "perception.hand_geometry_unknown"
+    assert out["evidence"]["missing"] == ["max_grasp_width_m", "finger.reach_m"]
 
 
 def test_station_env_keeps_the_worlds_independent_verdict(K):

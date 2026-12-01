@@ -38,6 +38,8 @@ SCRIPT = (
 )
 CELL = 0.0225
 
+MAX_OPENING = 0.094  # the YAM linear_4310's span, the station this was measured for
+
 
 def _load():
     spec = importlib.util.spec_from_file_location("select_grip", SCRIPT)
@@ -128,6 +130,7 @@ def main():
                         neighbour_outlines=outlines,
                         finger_width=fw,
                         finger_thickness=ft,
+                        max_opening=MAX_OPENING,
                     )
                 )
                 times.append(time.perf_counter() - t0)
@@ -142,6 +145,7 @@ def main():
                     cell_size=(CELL, CELL),
                     finger_width=fw,
                     finger_thickness=ft,
+                    max_opening=MAX_OPENING,
                 )
                 cells_routes[oc["route"]] += 1
                 if oc["route"] in ("grip_found", "only_offset_place"):
