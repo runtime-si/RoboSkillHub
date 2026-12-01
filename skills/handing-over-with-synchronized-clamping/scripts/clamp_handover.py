@@ -133,7 +133,15 @@ def clearance(
     ``other`` standing [m], from checking-dual-arm-clearance; nan when it cannot tell."""
     kw: dict[str, Any] = {"arm_a": arm, "arm_b": other, "grip_a": float(grip)}
     if poses:
-        kw["poses_a"] = {"waypoints": [{"pose": p, "cartesian": True} for p in poses]}
+        kw["poses_a"] = {
+            "waypoints": [
+                {
+                    "pose": {k: v for k, v in p.items() if k != "joint"},
+                    "cartesian": not p.get("joint"),
+                }
+                for p in poses
+            ]
+        }
     try:
         out = _clearance_module().run(ctx, **kw)
     except Exception as exc:
@@ -159,9 +167,182 @@ def swept_clearance(ctx, arm: int, other: int, poses, closed: float) -> tuple[fl
     return best, where
 
 
+FAR_BAND = (0.1, 0.5)
+"""The receiver's band on the object along the handover axis, as fractions of the object's length
+from its centre away from the giver (the far 40%; the giver is to hold the near 40%)."""
+
+FAR_STEPS = (0.30, 0.35, 0.40, 0.45, 0.50)
+"""Receiver tool-centre depths tried inside FAR_BAND, nearest the middle of the band first; a deeper
+one lets the closed fingertips pass under the giver's when they cannot clear them sideways."""
+
+FINGERTIP = (-0.030, 0.012, 0.012, 0.008)
+"""One closed fingertip as a box in the hand's frame [m]: along the approach from 30 mm behind the
+tool centre to 12 mm past it, 12 mm either side across the jaws, 8 mm thick outward from the
+object's face (linear_4310 blade tips with their 13 mm proud A-frame, rounded up)."""
+
+BOX_GAP = 0.001
+"""Both hands' closed fingertip boxes are grown by this before the overlap test, so they must stay
+2 mm apart [m]."""
+
+TILTS_DEG = (0.0, 30.0, 60.0, 90.0)
+"""Receiver approach tilts from square to the handover axis towards coming in past the far end."""
+
+MAX_WIDTH = 0.09
+"""Widest object face the receiver's jaws are asked to close across [m] (linear_4310 opens 95 mm)."""
+
+
+def _quat_mat(q: dict[str, float]) -> np.ndarray:
+    w, x, y, z = (float(q[k]) for k in "wxyz")
+    return np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+
+
+def fingertip_boxes(
+    tcp, approach, close, width: float
+) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """The two closed fingertips of a hand at ``tcp`` closed to ``width`` as (centre, axes rows, half sizes)."""
+    a = np.asarray(approach, float) / np.linalg.norm(approach)
+    c = np.asarray(close, float) / np.linalg.norm(close)
+    c = c - np.dot(c, a) * a
+    c = c / np.linalg.norm(c)
+    across = np.cross(a, c)
+    back, front, half_across, thick = FINGERTIP
+    boxes = []
+    for side in (1.0, -1.0):
+        centre = (
+            np.asarray(tcp, float) + a * (back + front) / 2 + side * c * (width / 2 + thick / 2)
+        )
+        boxes.append(
+            (
+                centre,
+                np.stack([a, c, across]),
+                np.array([(front - back) / 2, thick / 2, half_across]),
+            )
+        )
+    return boxes
+
+
+def boxes_overlap(b1, b2, gap: float = 0.0) -> bool:
+    """Separating-axis test of two oriented boxes, each grown by ``gap``."""
+    (c1, r1, h1), (c2, r2, h2) = b1, b2
+    h1, h2, d = h1 + gap, h2 + gap, c2 - c1
+    axes = [*r1, *r2] + [np.cross(u, v) for u in r1 for v in r2]
+    for ax in axes:
+        n = np.linalg.norm(ax)
+        if n < 1e-9:
+            continue
+        ax = ax / n
+        if abs(np.dot(d, ax)) > np.sum(h1 * np.abs(r1 @ ax)) + np.sum(h2 * np.abs(r2 @ ax)):
+            return False
+    return True
+
+
+def plan_receiver_grasp(
+    ctx, object_obb: dict[str, Any], giver_arm: int, receiver_arm: int, ik
+) -> dict[str, Any]:
+    """A receiver grasp on the far band of the held object whose closed fingertips clear the giver's.
+
+    The handover axis is the object's box axis nearest the giver's approach; the receiver closes
+    across one of the two other axes, approaching square to it or tilted towards the far end; the
+    least tilt first and, at one tilt, the closing axis square to the giver's jaws first. Returns {pose, approach, close, detail} or
+    {pose: None, detail}. ``ik(arm, position, rotation)`` says whether an arm reaches a pose."""
+    g = {"arm_id": int(giver_arm)} if giver_arm else {}
+    r = {"arm_id": int(receiver_arm)} if receiver_arm else {}
+    centre = np.array([float(object_obb["center"][k]) for k in "xyz"])
+    rows = _quat_mat(object_obb.get("orientation") or {"w": 1, "x": 0, "y": 0, "z": 0}).T
+    half = np.array([float(object_obb["extent"][k]) for k in "xyz"])
+
+    # The hand's own approach / close axes in its tool frame, read off a known grasp frame.
+    ref = ctx.tool("robot.grasp_frame", close_heading_deg=0.0, **g)
+    ref_m = _quat_mat(ref["rotation"])
+    a_loc = ref_m.T @ np.array([float(ref["approach"][k]) for k in "xyz"])
+    c_loc = ref_m.T @ np.array([float(ref["close_axis"][k]) for k in "xyz"])
+    gp = _pose(ctx.tool("robot.get_ee_pose", **g))
+    g_m = _quat_mat(gp["rotation"])
+    g_app, g_close, g_tcp = g_m @ a_loc, g_m @ c_loc, _xyz(gp)
+    i_h = int(np.argmax(np.abs(rows @ g_app)))
+    h = rows[i_h] * np.sign(rows[i_h] @ g_app)
+    length = 2 * half[i_h]
+    g_width = 2 * half[int(np.argmax(np.abs(rows @ g_close)))]
+    giver_boxes = fingertip_boxes(g_tcp, g_app, g_close, g_width)
+    mid = centre + h * length * sum(FAR_BAND) / 2
+    giver_at = float(np.dot(g_tcp - centre, h)) / length
+    r_tcp = _xyz(_pose(ctx.tool("robot.get_ee_pose", **r)))
+    towards = mid - r_tcp
+    towards = towards / max(np.linalg.norm(towards), 1e-9)
+    depths = [f for f in FAR_STEPS if FAR_BAND[0] <= f <= FAR_BAND[1]]
+
+    candidates = []
+    for i_c in (k for k in range(3) if k != i_h):
+        if 2 * half[i_c] > MAX_WIDTH:
+            continue
+        close = rows[i_c]
+        side = rows[3 - i_h - i_c]
+        square = abs(float(np.dot(close, g_close)))
+        for tilt in TILTS_DEG:
+            t = math.radians(tilt)
+            for s in (1.0, -1.0):
+                app = math.cos(t) * s * side - math.sin(t) * h
+                facing = float(np.dot(app, towards))
+                if tilt == 90.0 and s < 0:
+                    continue
+                candidates.append((tilt, round(square, 2), -facing, app, close, 2 * half[i_c]))
+    candidates.sort(key=lambda c: c[:3])
+    tried = []
+    for tilt, square, neg_facing, app, close, width in candidates:
+        label = (
+            f"close |cos| {square:.2f} to the giver's, tilt {tilt:.0f}, facing {-neg_facing:+.2f}"
+        )
+        if -neg_facing < -0.1:
+            tried.append(f"{label}: wrist beyond the object")
+            continue
+        clear = [
+            f
+            for f in depths
+            if not any(
+                boxes_overlap(b, gb, BOX_GAP)
+                for b in fingertip_boxes(centre + h * length * f, app, close, width)
+                for gb in giver_boxes
+            )
+        ]
+        if not clear:
+            tried.append(f"{label}: fingertips overlap the giver's at every depth")
+            continue
+        heading = math.degrees(math.atan2(close[1], close[0]))
+        frame = ctx.tool("robot.grasp_frame", approach=_vec(app), close_heading_deg=heading, **r)
+        got = np.array([float(frame["close_axis"][k]) for k in "xyz"])
+        if abs(float(np.dot(got, close))) < 0.95:
+            tried.append(f"{label}: no frame closes across that axis")
+            continue
+        for f in clear:
+            point = centre + h * length * f
+            for key in ("rotation", "rotation_flipped"):
+                rot = frame[key]
+                if ik(r, point - APPROACH * app, rot) and ik(r, point, rot):
+                    return {
+                        "pose": {"position": _vec(point), "rotation": rot},
+                        "approach": app,
+                        "close": close,
+                        "detail": f"receiver grasp at {f:.0%} of the length past the centre "
+                        f"(giver at {giver_at:+.0%}), {label}",
+                        "tried": tried,
+                    }
+        tried.append(f"{label}: no IK at depths {', '.join(f'{f:.0%}' for f in clear)}")
+    return {
+        "pose": None,
+        "detail": "; ".join(tried) or "no receiver closing axis fits the object",
+        "tried": tried,
+    }
+
+
 def run(
     ctx: NodeContext,
-    receiver_pose: dict[str, Any],
+    receiver_pose: dict[str, Any] | None = None,
     giver_arm: int = 0,
     receiver_arm: int = 1,
     approach_axis: list[float] | None = None,
@@ -170,11 +351,13 @@ def run(
     empty: float = EMPTY,
     margin: float = MARGIN,
     closed_grip: float = -1.0,
+    object_obb: dict[str, Any] | None = None,
 ) -> Output:
     """receiver_pose: the receiver's grasp pose on the held object (from a handover planner such as
     handing-over-between-arms); approach_axis: the receiver's approach direction (default its tool z);
     closed_grip: the receiver's expected jaw opening on the object (default: the giver's, which
-    holds the same object)."""
+    holds the same object); object_obb: the held object's box where it is now - when given, the
+    receiver's grasp is planned here (plan_receiver_grasp) and receiver_pose / approach_axis are not used."""
     if int(giver_arm) == int(receiver_arm):
         raise ValueError("giver_arm and receiver_arm must differ")
     g = {"arm_id": int(giver_arm)} if giver_arm else {}
@@ -230,6 +413,19 @@ def run(
         return finish(
             "dropped", f"the giver's jaws read {out['giver_grip']:.2f}: nothing to hand over"
         )
+    if object_obb is not None:
+        plan = plan_receiver_grasp(
+            ctx, object_obb, giver_arm, receiver_arm, lambda arm, p, rot: reachable(arm, p, rot)
+        )
+        if plan["pose"] is None:
+            return finish(
+                "no_clearance",
+                f"no receiver grasp on the far band clears the giver's fingertips ({plan['detail']}); nothing moved",
+            )
+        notes.append(plan["detail"])
+        receiver_pose, approach_axis = plan["pose"], plan["approach"].tolist()
+    if receiver_pose is None:
+        raise ValueError("receiver_pose or object_obb is needed")
     target, rot0 = _xyz(receiver_pose), receiver_pose["rotation"]
     axis0 = np.asarray(approach_axis, float) if approach_axis is not None else _tool_z(rot0)
     axis0 = axis0 / max(np.linalg.norm(axis0), 1e-9)
@@ -283,6 +479,10 @@ def run(
             continue
         legs = [pose_of(pre, rot), pose_of(target, rot)]
         predicted, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), legs, closed)
+        if math.isnan(predicted) and "pose waypoint 0" in where:
+            # No IK along a straight line to the pre-grasp: predict that leg as a joint move.
+            legs[0] = {**legs[0], "joint": True}
+            predicted, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), legs, closed)
         if not predicted >= margin:
             why_not.append(f"yaw {yaw:+.0f}: predicted {predicted * 1e3:.1f} mm ({where})")
             continue

@@ -155,3 +155,101 @@ def test_closing_jaws_are_checked_down_to_the_giver_opening(ho):
 def test_unreachable_names_the_arm(ho):
     out = ho.run(FakeContext(Two(ik=lambda arm, p: arm == 0).tools()), receiver_pose=POSE)
     assert out["route"] == "unreachable" and "receiver 9" in out["detail"]
+
+
+def _quat(m):
+    import numpy as np
+
+    w = np.sqrt(max(1e-12, 1 + m[0, 0] + m[1, 1] + m[2, 2])) / 2
+    if w > 1e-3:
+        return {
+            "w": w,
+            "x": (m[2, 1] - m[1, 2]) / (4 * w),
+            "y": (m[0, 2] - m[2, 0]) / (4 * w),
+            "z": (m[1, 0] - m[0, 1]) / (4 * w),
+        }
+    i = int(np.argmax(np.diag(m)))
+    j, k = (i + 1) % 3, (i + 2) % 3
+    s = np.sqrt(max(1e-12, 1 + m[i, i] - m[j, j] - m[k, k])) * 2
+    q = [0.0] * 4
+    q[0] = (m[k, j] - m[j, k]) / s
+    q[1 + i] = s / 4
+    q[1 + j] = (m[j, i] + m[i, j]) / s
+    q[1 + k] = (m[k, i] + m[i, k]) / s
+    return dict(zip("wxyz", q, strict=True))
+
+
+class Held(Two):
+    """Two, plus a grasp frame (tool x closes, tool z approaches) and the giver holding a box top-down
+    8 mm above its centre, jaws across world x."""
+
+    def __init__(self, half=(0.015, 0.015, 0.015), **kw):
+        super().__init__(**kw)
+        self.obb = {
+            "center": {"x": 0.3, "y": 0.1, "z": 0.242},
+            "extent": dict(zip("xyz", half, strict=True)),
+            "orientation": {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0},
+        }
+        self.goes = []
+
+    def frame(self, approach=None, close_heading_deg=0.0, arm_id=0, **_):
+        import math
+
+        import numpy as np
+
+        a = np.array([approach[k] for k in "xyz"]) if approach else np.array([0.0, 0.0, -1.0])
+        a = a / np.linalg.norm(a)
+        h = math.radians(close_heading_deg)
+        c = np.array([math.cos(h), math.sin(h), 0.0])
+        c = c - np.dot(c, a) * a
+        c = c / np.linalg.norm(c)
+        m = np.stack([c, np.cross(a, c), a], axis=1)
+        flip = np.stack([-c, np.cross(a, -c), a], axis=1)
+        vec = lambda v: dict(zip("xyz", map(float, v), strict=True))  # noqa: E731
+        return {
+            "rotation": _quat(m),
+            "rotation_flipped": _quat(flip),
+            "approach": vec(a),
+            "close_axis": vec(c),
+        }
+
+    def go(self, pose, arm_id=0, **_):
+        self.goes.append((arm_id, pose["position"]))
+        return super().go(pose, arm_id=arm_id)
+
+    def tools(self):
+        t = super().tools()
+        t["robot.grasp_frame"] = self.frame
+        return t
+
+
+def test_boxes_overlap(ho):
+    import numpy as np
+
+    eye, half = np.eye(3), np.array([0.01, 0.01, 0.01])
+    a = (np.zeros(3), eye, half)
+    assert ho.boxes_overlap(a, (np.array([0.019, 0, 0]), eye, half))
+    assert not ho.boxes_overlap(a, (np.array([0.021, 0, 0]), eye, half))
+    assert ho.boxes_overlap(a, (np.array([0.021, 0, 0]), eye, half), gap=0.002)
+    c, s = np.cos(np.pi / 4), np.sin(np.pi / 4)
+    turned = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
+    assert ho.boxes_overlap(a, (np.array([0.0235, 0, 0]), turned, half))
+    assert not ho.boxes_overlap(a, (np.array([0.025, 0, 0]), turned, half))
+
+
+def test_receiver_grasps_the_far_band_square_to_the_giver(ho):
+    two = Held()
+    out = ho.run(FakeContext(two.tools()), object_obb=two.obb)
+    assert out["route"] == "handed_over", out["detail"]
+    grasp = [p for arm, p in two.goes if arm == 1][-1]
+    # far band centre: 30 % of 30 mm below the centre, the giver's tool centre being 8 mm above it
+    assert grasp["z"] == pytest.approx(0.242 - 0.009)
+    assert "close |cos| 0.00" in out["detail"] and "tilt 0" in out["detail"]
+
+
+def test_no_receiver_grasp_when_only_the_giver_axis_fits(ho):
+    # 100 mm along y: the receiver can only close across x, on the giver's faces, and every tilt overlaps
+    two = Held(half=(0.015, 0.05, 0.015))
+    out = ho.run(FakeContext(two.tools()), object_obb=two.obb)
+    assert out["route"] == "no_clearance" and "overlap the giver" in out["detail"]
+    assert not two.goes and ("open", 0) not in two.log

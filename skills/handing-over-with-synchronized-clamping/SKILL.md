@@ -20,7 +20,7 @@ metadata:
     stage: execute
     embodiments: [any]
     arms: 2
-    version: 0.2.0
+    version: 0.3.0
     tasks: [pick-place, bimanual]
     provenance:
       authors: [runtime-si]
@@ -84,7 +84,22 @@ arms 0.1 / 0.3 mm apart and missed the pre-grasp at two points):
    the giver's. If either is under the margin the receiver backs off open and
    comes in along its approach turned about the vertical
    (`YAWS_DEG = 0, ±25, ±45`, the whole grasp pose turned about the grasp
-   point), at most `MAX_APPROACHES = 3`.
+   point), at most `MAX_APPROACHES = 3`. When the straight line from where
+   the receiver stands to its pre-grasp has no IK, that leg is predicted as
+   a joint move instead.
+3. **Receiver grasp planning** (0.3.0, when `object_obb` - the held object's
+   box where it is now - is given; `receiver_pose` is then not used). The
+   handover axis is the box axis nearest the giver's approach; the receiver's
+   tool centre goes on the far part of it (`FAR_BAND = 10-50 %` of the length
+   past the centre, depths `FAR_STEPS = 30, 35, 40, 45, 50 %` tried in turn;
+   the giver holds the near part), closing across one of the two other axes
+   (at most `MAX_WIDTH = 90 mm`) and approaching square to the handover axis
+   or tilted towards the far end (`TILTS_DEG = 0, 30, 60, 90`): the least tilt
+   first and, at one tilt, the closing axis square to the giver's jaws first.
+   A grasp is rejected when its closed fingertips (`FINGERTIP` boxes, 42 x 24
+   x 8 mm, grown by `BOX_GAP = 1 mm`) intersect the giver's, when its wrist
+   would come from beyond the object, or when the pre-grasp and grasp have no
+   IK; none left is `no_clearance` with nothing moved.
 
 ## Checks
 
@@ -104,6 +119,7 @@ peg}, mesh gap polled every 20 ms):
 | 0.1.0 | 4/8 | - | 4/8 | 0 | 0.1 / 0.3 mm (two runs) |
 | 0.2.0, margin with open jaws | 4/8 | 1/8 | 3/8 | 0 | 0.2 / 0.3 mm: closing took 18 / 15 mm at the grasp to 2.5 / 0.5 mm |
 | 0.2.0, closing sweep | 2/8 (peg) | 3/8 (cube) | 3/8 | 0 | 10.0 mm |
+| 0.3.0, receiver grasp planned on the far band | 2/8 (peg 0, 1) | 6/8 (nothing moved) | 0/8 | 0 | 4.8 mm (peg 1; peg 0 6.3 mm) |
 
 With the sweep no run comes under 10 mm, but every cube run stops at
 `no_clearance`: closed on the 30 mm cube 25 mm under the giver's tool centre,
@@ -112,12 +128,26 @@ yaw. That grasp has to move further from the giver's (a lower grasp, from the
 planner) for a short object. Two points stay `unreachable` for both objects
 even with the point moved ±12 cm.
 
+0.3.0 plans that grasp itself. The 30 mm cube is still not handed over: the
+giver holds it 11 mm above its centre, so its fingertips reach down to the
+centre; every receiver grasp at 30-50 % below the centre has its closed
+fingertips overlapping the giver's (both closing axes, the giver's tool centre
+is 2-3 mm off the cube's), and the only one that clears (perpendicular, tool
+centre at the bottom face) has no IK. The peg's two far points get a
+perpendicular tilt-0 grasp too, but the receiver's arm is predicted to pass
+through the giver's gripper on the way to the pre-grasp (link 4, 48-57 mm
+deep), so nothing moves. The capsule prediction reads 9-13 mm where the
+mesh gap polled at the grasp is 4.8-6.3 mm: the 10 mm margin is not 10 mm of
+real clearance.
+
 ## Limits
 
 - The hold is read from the jaw opening only (no force); a grip on the very
   edge of the object passes.
-- The receiver's grasp pose comes from the caller (handing-over-between-arms
-  plans one).
+- Without `object_obb` the receiver's grasp pose comes from the caller
+  (handing-over-between-arms plans one).
+- A short object held near its middle (the 30 mm cube) leaves no far band
+  for the receiver's fingertips: give it higher in the giver's hand first.
 
 ## Provenance
 
