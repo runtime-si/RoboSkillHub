@@ -39,6 +39,7 @@ for env, b in (
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, path))
     m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
     spec.loader.exec_module(m)
     return m
 

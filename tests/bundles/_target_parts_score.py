@@ -20,6 +20,8 @@ PROMPT_OF = {
 }
 GT = {}
 for ds, d in SETS.items():
+    if not os.path.exists(os.path.join(HERE, d, "labels.json")):
+        continue
     for s in json.load(open(os.path.join(HERE, d, "labels.json")))["scenes"]:
         GT[(ds, s["image"])] = s
 
