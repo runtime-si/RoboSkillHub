@@ -26,7 +26,7 @@ metadata:
     provenance:
       authors: [runtime-si]
 gap:
-  requires: {connector: [robot.get_observation, robot.describe_arm]}
+  requires: {connector: [robot.get_observation, robot.describe_arm, robot.describe_robot, robot.forward_kinematics, robot.grasp_frame]}
   allowed_tools:
     - robot.get_observation
     - robot.describe_robot
