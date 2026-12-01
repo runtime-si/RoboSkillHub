@@ -2869,9 +2869,9 @@ Turns a held flat part (a jigsaw piece) about the vertical by the angle its slot
 
 ### running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree
 
-execute · robots: any, 2 arms · tasks: bimanual · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/SKILL.md) · [upstream](https://github.com/splintered-reality/py_trees/blob/devel/py_trees/composites.py)
+execute · robots: any, 2 arms · tasks: bimanual · Apache-2.0 · v0.1.1 · [`SKILL.md`](skills/running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree/SKILL.md) · [upstream](https://github.com/splintered-reality/py_trees/blob/devel/py_trees/composites.py)
 
-Runs one sequence of hub skills per arm at the same time under a behaviour-tree Parallel (py_trees semantics) - each branch's skills see a context whose robot.* calls are bound to that branch's arm_id, a step can hold a named shared region (staging area, handover point) as a mutex while it runs, and the Parallel ends when all branches succeed (policy all) or one does (policy one, the others are stopped at their next tool call), or fails as soon as one branch fails or waits too long for a region. Use when two arms each have their own chain of hub skills that should overlap in time and only meet in known shared zones; it predicts no clearance itself.
+Runs one sequence of hub skills per arm at the same time under a behaviour-tree Parallel (py_trees semantics) - each branch's skills see a context whose robot.* calls are bound to that branch's arm_id, a step can hold a named shared region (staging area, handover point) as a mutex while it runs, and the Parallel ends when all branches succeed (policy all) or one does (policy one, the others are stopped at their next tool call), or fails as soon as one branch fails or waits too long for a region. Use when two arms each have their own chain of hub skills that should overlap in time and only meet in known shared zones; it predicts no clearance itself. The connector must keep a setpoint per arm (concurrent moves).
 
 - **In**: `branches` string
 - **Out**: `branch_routes` string, `branch_outputs` string, `first_done` int, `region_waits` int
