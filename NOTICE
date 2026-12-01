@@ -926,3 +926,7 @@ adapts the Temporal Plan Graph of APEX-MR
 src/tpg.cpp TPG::init and TPG::findCollisionDeps), MIT License, Copyright (c)
 2025 Intelligent Control Lab; the file's header lists the changes, and the
 license is skills/executing-two-arm-plans-with-a-temporal-plan-graph/LICENSE.apex-mr.
+Embodied-R1 (https://github.com/pickxiguapi/Embodied-R1 at 41c4f683db87,
+inference_example.py CONF_MODE prompt templates and
+eval/hf_inference_where2place.py parse_points_from_output), Apache-2.0: adapted
+in tools/embodied-r1/tools.py; the file's header lists the changes.

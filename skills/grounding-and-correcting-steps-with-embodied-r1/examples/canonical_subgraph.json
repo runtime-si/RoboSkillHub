@@ -1,0 +1,21 @@
+{
+  "skill": "grounding-and-correcting-steps-with-embodied-r1",
+  "inputs": {"step": "string"},
+  "outputs": {
+    "correction_point": {"$ref": "check.correction_point"},
+    "error_point": {"$ref": "check.error_point"}
+  },
+  "nodes": {
+    "check": {
+      "type": "script",
+      "script": "scripts/check_and_correct.py",
+      "inputs": {"step": {"$ref": "in.step"}, "camera": "top"}
+    }
+  },
+  "edges": [["START", "check"], ["check", "END"]],
+  "exit": {
+    "router_field": "route",
+    "success_values": ["step_ok", "correction_point", "error_localized", "unresolved"]
+  },
+  "on_error": "unresolved"
+}
