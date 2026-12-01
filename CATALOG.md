@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-35 tools, 190 skills, 4 policies, 1 recipe and 2 papers.
+36 tools, 190 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -38,6 +38,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`sahi`](#sahi) | perceive | Slicing-aided detection (SAHI) of small parts. | any |
 | [`sam2`](#sam2) | perceive | SAM 2.1 promptable video mask tracking (facebook/sam2.1-hiera-*, Apache-2.0; EdgeTAM as the fast option). | any, *tuned on* yam-station-orbbec-overhead, yam-left-wrist-d405 |
 | [`sam3`](#sam3) | perceive | Segment Anything 3 — text-, point-, and box-prompted instance segmentation, plus a stateful streaming video tracker… | any |
+| [`samurai`](#samurai) | perceive | SAMURAI single-object video tracking. | any |
 | [`track`](#track) | perceive | Google DeepMind TAPNext++ run locally on a GPU. | any |
 | [`vlm`](#vlm) | perceive | Free-form and yes/no visual question answering against a hosted vision-language model (OpenRouter API by default… | any |
 | [`arm-clearance`](#arm-clearance) | plan | Checks a planned tool pose or joint step of a serial arm against a scene twin made of boxes, without asking the robot. | any, *tuned on* yam_i2rt |
@@ -538,6 +539,17 @@ Segment Anything 3 — text-, point-, and box-prompted instance segmentation, pl
   - `sam3.tracker_init`: Open a tracker session seeded with one frame + a text/box/point prompt.
   - `sam3.tracker_update`: Advance a tracker session by one frame (mask, box, confidence).
   - `sam3.tracker_close`: Free a tracker session (idempotent).
+
+### samurai
+
+perceive · robots: any · tasks: pick-place, insertion, sorting · Apache-2.0 · v0.1.0 · [`SKILL.md`](tools/samurai/SKILL.md) · [upstream](https://github.com/yangchris11/samurai/tree/76ba195984892b0d1e3db5d9c9f90bb62175680a)
+
+SAMURAI single-object video tracking - SAM 2.1 weights with a Kalman-filter motion model that picks among SAM's candidate masks and a motion-aware memory that keeps unreliable frames out of the memory bank; zero-shot, forward through a recorded clip from one box, in tools/sam2's track shape. Use when one part must be followed through fast motion or past look-alike parts (a held pen tip among other pens, a brick among its twins) where plain sam2.track jumps to a neighbour.
+
+- **Weights**: `hf://facebook/sam2.1-hiera-base-plus@b7320756a13354e7530a63935656d35b2f91a290`
+- **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
+- **Functions**:
+  - `samurai.track`: Track one object forward through a recorded clip from a box; per-frame boxes and presence (sam2.track's shape).
 
 ### track
 
