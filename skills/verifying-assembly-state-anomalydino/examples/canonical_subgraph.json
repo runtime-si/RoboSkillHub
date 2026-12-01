@@ -1,0 +1,40 @@
+{
+  "skill": "verifying-assembly-state-anomalydino",
+  "inputs": {
+    "references": "list"
+  },
+  "outputs": {
+    "score": {
+      "$ref": "check.score"
+    }
+  },
+  "nodes": {
+    "check": {
+      "type": "script",
+      "script": "scripts/score_anomaly.py",
+      "inputs": {
+        "references": {
+          "$ref": "in.references"
+        }
+      }
+    }
+  },
+  "edges": [
+    [
+      "START",
+      "check"
+    ],
+    [
+      "check",
+      "END"
+    ]
+  ],
+  "exit": {
+    "router_field": "route",
+    "success_values": [
+      "normal",
+      "anomalous"
+    ]
+  },
+  "on_error": "unscorable"
+}

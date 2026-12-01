@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-37 tools, 197 skills, 4 policies, 2 recipes and 2 papers.
+37 tools, 198 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -233,6 +233,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`verifying-a-cable-route`](#verifying-a-cable-route) | verify | Judge a finished cable route from a camera rather than from an evaluator. | any |
 | [`verifying-a-domino-cascade-from-video`](#verifying-a-domino-cascade-from-video) | verify | Decides from a short RGB(-D) clip of the overhead or a wrist camera which tiles of a planned domino line fell and… | any |
 | [`verifying-articulation-displacement`](#verifying-articulation-displacement) | verify | Checks from the camera whether a drawer or a door really moved as asked. | any |
+| [`verifying-assembly-state-anomalydino`](#verifying-assembly-state-anomalydino) | verify | Checks whether the current frame still looks like the good state of an assembly step, from 1-16 reference frames of… | any |
 | [`verifying-brick-seated-by-height`](#verifying-brick-seated-by-height) | verify | Checks from a depth camera whether a placed LEGO or DUPLO brick is seated on its studs. | any |
 | [`verifying-build-against-model`](#verifying-build-against-model) | verify | Compares a brick build with its target model up to the current step. | any |
 | [`verifying-grasps`](#verifying-grasps) | verify | Three independent checks on one grasp attempt. | any |
@@ -324,6 +325,7 @@ DINOv2 (facebook/dinov2-base or -small, Apache-2.0) embeddings of regions of one
 - **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
 - **Functions**:
   - `dinov2.embed_regions`: DINOv2 unit embeddings of boxes or masks of one RGB frame ([mask-pooled patch tokens | CLS]).
+  - `dinov2.embed_patches`: DINOv2 unit patch tokens of one frame or box, a square grid (skills/verifying-assembly-state-anomalydino).
 
 ### embodied-r1
 
@@ -3497,6 +3499,21 @@ Checks from the camera whether a drawer or a door really moved as asked - re-fin
   - `moved_wrong_way`: It travelled at least 30 mm against the expected sense (a close that opened it).
   - `inconsistent`: The handle was found, but the face normal is not the one expected (cosine under 0.9), the handle drifted more than 70 mm off the articulation, or a drawer moved more than 250 mm; most likely another handle or face was found, or the cabinet itself moved.
   - `not_seen`: The pointer found no handle, or no vertical face plane or nothing proud of it was found round the pointed pixel, in the frame after (or before) actuation; the hand may still hide it.
+
+### verifying-assembly-state-anomalydino
+
+verify · robots: any · tasks: lego, domino, jigsaw · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/verifying-assembly-state-anomalydino/SKILL.md) · [upstream](https://github.com/dammsi/AnomalyDINO/tree/dd35b0f1f6ff6146d196fe4efd3457a58ebcb1e0)
+
+Checks whether the current frame still looks like the good state of an assembly step, from 1-16 reference frames of the same view taken when that step succeeded - AnomalyDINO's few-shot anomaly score (every DINOv2 patch of the frame matched to its nearest reference patch, image score = mean of the top 1 % cosine distances), with a patch heatmap and the most anomalous pixels; the threshold comes from the references' own leave-one-out scores. No training, no item masks. Routes normal / anomalous / unscorable. Use when a LEGO step, a domino segment or a jigsaw region has just been finished and a cheap whole-view "anything wrong here?" is wanted beside a geometric check; it misses small shifts.
+
+- **In**: -
+- **Out**: `score` float, `threshold` float, `camera` string, `model` string
+- **Calls**: [`dinov2`](#dinov2); connector `robot.get_observation`
+- **Scripts**: [`score_anomaly`](skills/verifying-assembly-state-anomalydino/scripts/score_anomaly.py)
+- **Exits**:
+  - `normal`: The image score is at most the threshold (references' max leave-one-out score x 1.25, at least 0.05; 0.2 with one reference).
+  - `anomalous`: The image score is above the threshold; top_patches_px gives where.
+  - `unscorable`: No RGB in the current frame, no usable reference, or dinov2.embed_patches failed.
 
 ### verifying-brick-seated-by-height
 
