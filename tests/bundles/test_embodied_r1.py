@@ -73,6 +73,14 @@ def test_point_tool_uses_the_mode_template(r1, monkeypatch):
     assert not res["found"] and res["pixel_x"] == -1.0
 
 
+def test_r15_point_tag_reply_is_on_the_1000_grid(r1, monkeypatch):
+    rt = FakeRuntime("<answer><point>[[964, 452], [988, 475]]</point></answer>")
+    monkeypatch.setattr(r1, "_get_runtime", lambda: rt)
+    monkeypatch.delenv("GAP_EMBODIED_R1_MODEL", raising=False)
+    res = r1.point(image=RGB, instruction="the orange pen cap")
+    assert (res["pixel_x"], res["pixel_y"]) == pytest.approx((0.964 * W, 0.452 * H))
+
+
 def test_tools_refuse_bad_input(r1):
     with pytest.raises(ToolError):
         r1.point(image=np.zeros((4, 4), np.uint8), instruction="x")
