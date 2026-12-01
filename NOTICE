@@ -933,3 +933,8 @@ in tools/embodied-r1/tools.py; the file's header lists the changes.
 SAMURAI (https://github.com/yangchris11/samurai at 76ba19598489,
 scripts/demo.py), Apache-2.0: adapted in tools/samurai/tools.py; the file's
 header lists the changes. The bundle installs SAMURAI's sam2 fork unmodified.
+
+skills/handing-over-with-synchronized-clamping/scripts/clamp_handover.py follows
+the phase order of dual-arm-dlo-collision-avoidance
+(https://github.com/muhammad-mahad/dual-arm-dlo-collision-avoidance,
+simulation/demo_pick_cube.py), MIT License; no code is copied.

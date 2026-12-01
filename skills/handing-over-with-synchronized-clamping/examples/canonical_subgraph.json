@@ -1,0 +1,9 @@
+{
+  "skill": "handing-over-with-synchronized-clamping",
+  "inputs": {"receiver_pose": "Se3Pose"},
+  "outputs": {"receiver_grip": {"$ref": "ho.receiver_grip"}},
+  "nodes": {"ho": {"type": "script", "script": "scripts/clamp_handover.py", "inputs": {"receiver_pose": {"$ref": "in.receiver_pose"}, "giver_arm": 0, "receiver_arm": 1}}},
+  "edges": [["START", "ho"], ["ho", "END"]],
+  "exit": {"router_field": "route", "success_values": ["handed_over", "receiver_missed", "dropped", "unreachable"]},
+  "on_error": "unreachable"
+}
