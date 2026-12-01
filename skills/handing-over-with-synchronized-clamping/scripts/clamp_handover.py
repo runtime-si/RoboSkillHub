@@ -38,11 +38,16 @@ predicted to keep and its arms read at the grasp before it closes [m]. tuned_on:
 cross-arm collisions on: without it two of four handed_over runs closed with the arms' meshes
 0.1 and 0.3 mm apart."""
 
-SHIFTS = (0.0, 0.03, -0.03, 0.06, -0.06)
+SWEEP = 3
+"""Receiver jaw openings checked from open down to the expected closed opening: its fingertips
+sweep towards the giver's while it closes. tuned_on: YAM station twin, where the arms read 18 and
+15 mm apart at the grasp with the jaws open and 2.5 and 0.5 mm once closed."""
+
+SHIFTS = (0.0, 0.03, -0.03, 0.06, -0.06, 0.09, -0.09, 0.12, -0.12)
 """Handover point moves tried along the line from the giver's to the receiver's tool centre [m]
 (positive towards the receiver) when an arm has no IK solution there."""
 
-YAWS_DEG = (0.0, 25.0, -25.0)
+YAWS_DEG = (0.0, 25.0, -25.0, 45.0, -45.0)
 """Receiver approach turns about the vertical tried (the whole grasp pose turned about the grasp
 point) when the clearance margin is not kept."""
 
@@ -121,10 +126,12 @@ def _clearance_module():
     raise RuntimeError("checking-dual-arm-clearance is not installed")
 
 
-def clearance(ctx, arm: int, other: int, poses: list[dict] | None) -> tuple[float, str]:
-    """Least capsule clearance between ``arm`` (along ``poses``, or standing) and ``other``
-    standing [m], from checking-dual-arm-clearance; nan when it cannot tell."""
-    kw: dict[str, Any] = {"arm_a": arm, "arm_b": other, "grip_a": 1.0}
+def clearance(
+    ctx, arm: int, other: int, poses: list[dict] | None, grip: float = 1.0
+) -> tuple[float, str]:
+    """Least capsule clearance between ``arm`` (along ``poses``, or standing; jaws at ``grip``) and
+    ``other`` standing [m], from checking-dual-arm-clearance; nan when it cannot tell."""
+    kw: dict[str, Any] = {"arm_a": arm, "arm_b": other, "grip_a": float(grip)}
     if poses:
         kw["poses_a"] = {"waypoints": [{"pose": p, "cartesian": True} for p in poses]}
     try:
@@ -140,6 +147,18 @@ CLEARANCE = clearance
 """The clearance predictor; tests replace it."""
 
 
+def swept_clearance(ctx, arm: int, other: int, poses, closed: float) -> tuple[float, str]:
+    """The least of ``CLEARANCE`` over SWEEP jaw openings from open to ``closed``; nan if any is."""
+    best, where = math.inf, ""
+    for grip in np.linspace(1.0, max(0.0, min(1.0, closed)), SWEEP):
+        d, w = CLEARANCE(ctx, arm, other, poses, float(grip))
+        if math.isnan(d):
+            return math.nan, w
+        if d < best:
+            best, where = d, f"{w} at jaws {grip:.2f}"
+    return best, where
+
+
 def run(
     ctx: NodeContext,
     receiver_pose: dict[str, Any],
@@ -150,9 +169,12 @@ def run(
     retreat: float = RETREAT,
     empty: float = EMPTY,
     margin: float = MARGIN,
+    closed_grip: float = -1.0,
 ) -> Output:
     """receiver_pose: the receiver's grasp pose on the held object (from a handover planner such as
-    handing-over-between-arms); approach_axis: the receiver's approach direction (default its tool z)."""
+    handing-over-between-arms); approach_axis: the receiver's approach direction (default its tool z);
+    closed_grip: the receiver's expected jaw opening on the object (default: the giver's, which
+    holds the same object)."""
     if int(giver_arm) == int(receiver_arm):
         raise ValueError("giver_arm and receiver_arm must differ")
     g = {"arm_id": int(giver_arm)} if giver_arm else {}
@@ -218,20 +240,24 @@ def run(
 
     # (1) Reachability: the giver's hold and the receiver's pre-grasp and grasp all have IK
     # solutions; else the handover point moves along the line between the hands.
-    shift = None
+    shift, misses = None, {"giver": 0, "receiver": 0}
     for s in SHIFTS:
-        hold = _xyz(gp) + s * line
-        if reachable(g, hold, gp["rotation"]) and any(
+        if not reachable(g, _xyz(gp) + s * line, gp["rotation"]):
+            misses["giver"] += 1
+            continue
+        if any(
             reachable(r, target + s * line - approach * _rz(axis0, y), _yawed(rot0, y))
             and reachable(r, target + s * line, _yawed(rot0, y))
             for y in YAWS_DEG
         ):
             shift = s
             break
+        misses["receiver"] += 1
     if shift is None:
         return finish(
             "unreachable",
-            f"no IK for both arms at the handover point or {len(SHIFTS) - 1} moves of it along the line between the hands; nothing moved",
+            f"no IK for both arms at the handover point or {len(SHIFTS) - 1} moves of it along the line "
+            f"between the hands (giver missed {misses['giver']}, receiver {misses['receiver']}); nothing moved",
         )
     out["handover_shift_m"] = float(shift)
     if shift:
@@ -244,6 +270,7 @@ def run(
     # (2) P12-P14 with a clearance margin: each approach is predicted clear of the giver by
     # `margin`, and read clear again at the grasp before the receiver closes; else it backs off
     # and comes in along the next approach.
+    closed = float(closed_grip) if closed_grip >= 0 else out["giver_grip"]
     ctx.tool("robot.open_gripper", **r)
     tried, why_not, chosen = 0, [], None
     for yaw in YAWS_DEG:
@@ -255,7 +282,7 @@ def run(
             why_not.append(f"yaw {yaw:+.0f}: no IK")
             continue
         legs = [pose_of(pre, rot), pose_of(target, rot)]
-        predicted, where = CLEARANCE(ctx, int(receiver_arm), int(giver_arm), legs)
+        predicted, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), legs, closed)
         if not predicted >= margin:
             why_not.append(f"yaw {yaw:+.0f}: predicted {predicted * 1e3:.1f} mm ({where})")
             continue
@@ -267,7 +294,7 @@ def run(
             go(r, pre, rot, "receiver back-out")
             why_not.append(f"yaw {yaw:+.0f}: {why}")
             continue
-        measured, where = CLEARANCE(ctx, int(receiver_arm), int(giver_arm), None)
+        measured, where = swept_clearance(ctx, int(receiver_arm), int(giver_arm), None, closed)
         if not measured >= margin:
             go(r, pre, rot, "receiver back-out", "robot.go_to_pose_cartesian")
             why_not.append(f"yaw {yaw:+.0f}: read {measured * 1e3:.1f} mm at the grasp ({where})")

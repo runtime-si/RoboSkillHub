@@ -74,21 +74,43 @@ arms 0.1 / 0.3 mm apart and missed the pre-grasp at two points):
 1. **Reachability.** `robot.solve_ik` for the giver's hold and the receiver's
    pre-grasp and grasp; if one fails, the handover point is moved along the
    horizontal line from the giver's to the receiver's tool centre
-   (`SHIFTS = 0, +3, -3, +6, -6 cm`) and the giver carries the object there.
+   (`SHIFTS = 0, ±3, ±6, ±9, ±12 cm`) and the giver carries the object there.
 2. **Clearance margin** (`MARGIN = 10 mm`, checking-dual-arm-clearance's
    capsules): predicted for the receiver's pre-grasp -> grasp legs against the
-   giver standing, and read again at the grasp before the receiver closes. If
-   either is under the margin the receiver backs off open and comes in along
-   its approach turned about the vertical (`YAWS_DEG = 0, +25, -25`, the whole
-   grasp pose turned about the grasp point), at most `MAX_APPROACHES = 3`.
+   giver standing, and read again at the grasp before the receiver closes,
+   each over the receiver's jaws sweeping from open to the expected closed
+   opening (`SWEEP = 3` openings down to `closed_grip`, default the giver's
+   own opening on the same object): closing is what brings its fingertips to
+   the giver's. If either is under the margin the receiver backs off open and
+   comes in along its approach turned about the vertical
+   (`YAWS_DEG = 0, ±25, ±45`, the whole grasp pose turned about the grasp
+   point), at most `MAX_APPROACHES = 3`.
 
 ## Checks
 
 FakeContext unit tests (`tests/bundles/test_handing_over_with_synchronized_clamping.py`)
 with a fake two-arm robot: the giver opens only after the receiver closed;
 a receiver miss leaves the giver holding; a slip after release is
-`dropped`; an empty giver; a refused receiver move; bad arms. No twin run
-(time).
+`dropped`; an empty giver; a refused receiver move; bad arms; the point
+moved along the line; the measured margin backing off to another approach;
+the closing sweep checked down to the giver's opening.
+
+YAM station twin (cross-arm collisions on, left gives, right receives with
+handing-over-between-arms' grasp, 4 handover points x {30 mm cube, 20x20x70 mm
+peg}, mesh gap polled every 20 ms):
+
+| version | handed_over | no_clearance | unreachable | drops | least polled arm gap |
+|---|---|---|---|---|---|
+| 0.1.0 | 4/8 | - | 4/8 | 0 | 0.1 / 0.3 mm (two runs) |
+| 0.2.0, margin with open jaws | 4/8 | 1/8 | 3/8 | 0 | 0.2 / 0.3 mm: closing took 18 / 15 mm at the grasp to 2.5 / 0.5 mm |
+| 0.2.0, closing sweep | 2/8 (peg) | 3/8 (cube) | 3/8 | 0 | 10.0 mm |
+
+With the sweep no run comes under 10 mm, but every cube run stops at
+`no_clearance`: closed on the 30 mm cube 25 mm under the giver's tool centre,
+the receiver's tips are predicted 6-16 mm into the giver's at every approach
+yaw. That grasp has to move further from the giver's (a lower grasp, from the
+planner) for a short object. Two points stay `unreachable` for both objects
+even with the point moved ±12 cm.
 
 ## Limits
 
