@@ -30,6 +30,8 @@ SYSTEMS = {"duplo": (0.016, 0.0045, 0.0192), "lego": (0.008, 0.0017, 0.0096)}
 PLAY = 0.0001
 LAG_PER_UNIT = 0.00035
 SPAN = 0.094
+TIP_REACH = 0.0102
+"""The fixture hand's fingertip reach past the tool centre (a YAM linear_4310's)."""
 
 
 @pytest.fixture(scope="module")
@@ -212,7 +214,7 @@ class World:
         over = (
             self.on_seat
             and np.linalg.norm(self.p[:2] - b[:2]) < 0.003
-            and self.p[2] < SEAT[2] + self.body_h + 0.0102
+            and self.p[2] < SEAT[2] + self.body_h + TIP_REACH
         )
         if over and not self.grip_fails:
             self.held = True
@@ -305,7 +307,10 @@ class World:
             "robot.get_ee_pose": lambda **kw: {"pose": self.pose()},
             "robot.get_observation": self.observation,
             "robot.get_gripper": lambda **kw: {"position": self.width / SPAN},
-            "robot.describe_gripper": {"width_fit": {"at_open_m": SPAN, "at_closed_m": 0.0}},
+            "robot.describe_gripper": {
+                "width_fit": {"at_open_m": SPAN, "at_closed_m": 0.0},
+                "finger": {"stated": True, "reach_m": TIP_REACH},
+            },
             "robot.go_to_pose": self._move("robot.go_to_pose"),
             "robot.go_to_pose_cartesian": self._move("robot.go_to_pose_cartesian"),
             "robot.move_to_joints": lambda **kw: {"outcome": "reached"},
@@ -629,3 +634,14 @@ def test_the_example_declares_every_route(script):
     example = json.loads((root / "examples" / "canonical_subgraph.json").read_text())
     declared = set(example["exit"]["success_values"]) | {example["on_error"]}
     assert set(script.ROUTES) == declared
+
+
+def test_unstated_fingertip_reach_is_hand_geometry_unknown(script):
+    world = World()
+    ctx = world.ctx()
+    ctx._responses["robot.describe_gripper"] = {"width_fit": {"at_open_m": SPAN}}
+    out = script.run(ctx, seat_position=seat(), fallbacks="")
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    assert not ctx.calls_to("robot.go_to_pose")
+    out = script.run(world.ctx(), seat_position=seat(), fallbacks="", hand={"tip_reach_m": 0.0})
+    assert out["route"] != "hand_geometry_unknown"

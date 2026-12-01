@@ -18,6 +18,6 @@
     }
   },
   "edges": [["START", "tip"], ["tip", "END"]],
-  "exit": {"router_field": "route", "success_values": ["tipped", "already_studs_up"]},
+  "exit": {"router_field": "route", "success_values": ["tipped", "already_studs_up", "hand_geometry_unknown"]},
   "on_error": "blocked"
 }

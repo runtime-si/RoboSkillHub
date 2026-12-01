@@ -60,6 +60,7 @@ gap:
     ungraspable: The finger rows beside the brick (along the closing axis, at its layer and above) are occupied on both sides it could be grasped across, or the described jaws open less than the brick's width + jaw_margin.
     unreachable: check_reach, and neither wrist solution of the grasp and approach passes robot.solve_ik.
     invalid: Malformed inputs (unknown system, rotation not a multiple of 90, neither or both of cell / observed_pose, a grasp_depth outside the brick).
+    hand_geometry_unknown: The fingertip reach (tip_reach_m), or with check_gripper the jaws' opening (max_opening_m), is neither passed (tip_reach / hand) nor stated by robot.describe_gripper (finger.reach_m with finger.stated, width_fit.at_open_m / span_m); detail names the field.
   canonical_scripts:
     - brick_pose: scripts/brick_pose.py
   examples:
@@ -111,8 +112,10 @@ Top-down at the brick's centre, jaws closing across the short side
 side's walls are occupied; `short` / `long` force one), fingertips
 `grasp_depth` under the top (LEGO 5 mm, 6 mm for 1-wide - BrickSim's; DUPLO
 13 mm - the depth the press skill's DUPLO check grasped at), so the tool
-centre is `top - grasp_depth + tip_reach` (10.2 mm: closed linear_4310
-fingertips). The rotation is `robot.grasp_frame(close_heading_deg=...)`'s
+centre is `top - grasp_depth + tip_reach` (how far the closed fingertips
+reach past the tool centre: the caller's `tip_reach` / `hand.tip_reach_m`, else
+`robot.describe_gripper`'s `finger.reach_m`; 10.2 mm on a YAM linear_4310, for
+example). The rotation is `robot.grasp_frame(close_heading_deg=...)`'s
 (`rotation`, and `rotation_flipped` as `grasp_pose_flipped`); a plate tilted
 over 5 deg, or a connector without the tool, gets tool +z down the plate
 normal with the jaws along tool +y. `approach_pose` is `approach_height`
@@ -148,7 +151,10 @@ without the brick itself).
   calibration shift of the lattice - ICL's code amounts to [-0.0002, -0.0002]).
 - `occupied`: stud cells `[x, y, layer]`, placed bricks `{x, y, layer,
   brick_size, rotation}`, or earlier outputs of this skill (their `cells`).
-- `close_axis`, `grasp_depth`, `tip_reach`, `approach_height`, `jaw_margin`,
+- `tip_reach` or `hand` (`{tip_reach_m, max_opening_m}`): the hand's geometry;
+  each one missing is read from `robot.describe_gripper`, and one nobody states
+  is the `hand_geometry_unknown` exit (the opening only with `check_gripper`).
+- `close_axis`, `grasp_depth`, `approach_height`, `jaw_margin`,
   `use_grasp_frame`, `check_gripper`, `check_reach` (false), `arm_id` (passed
   only when nonzero).
 - Inverse tolerances: `lateral_tolerance` (a quarter pitch), `height_tolerance`
@@ -231,8 +237,8 @@ plate pose's own error.
   pressing-a-brick-onto-studs (the values are asserted equal in the tests).
 - **`FOOTPRINT_PLAY = 0.0001`**: ICL's `brick_len_offset_` (0.2 mm) split
   over both sides: a 2x4 LEGO body is 15.8 x 31.8 mm.
-- **`TIP_REACH = 0.0102`**, **`APPROACH_HEIGHT = 0.04`**, grasp depths: see
-  the grasp; shared with the press skill.
+- **`APPROACH_HEIGHT = 0.04`**, grasp depths: see the grasp; shared with the
+  press skill. The fingertip reach and jaw opening are the robot's, not constants.
 - **`JAW_MARGIN = 0.004`**: 2 mm a side, about a YAM's repeatability.
 - **Inverse tolerances**: rounding leaves at most half a pitch, so a quarter
   separates "on this cell" from "between two"; 10 deg yaw / tilt is a brick

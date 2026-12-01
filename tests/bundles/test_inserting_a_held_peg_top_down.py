@@ -162,6 +162,7 @@ class World:
             "robot.open_gripper": self.open_g,
             "robot.close_gripper": self.close_g,
             "robot.get_observation": observation if observation is not None else {"cameras": {}},
+            "robot.describe_gripper": {"finger": {"stated": True, "reach_m": FINGER}},
         }
         tools.update(over)
         return FakeContext(tools)
@@ -389,3 +390,11 @@ def test_camera_refinement_steps_toward_the_seen_mouth(mod):
     assert out["camera_correction"] > 0.001
     assert out["route"] == "inserted", out["detail"]
     assert math.isclose(out["hole_position"]["x"], true_mouth[0], abs_tol=0.0008)
+
+
+def test_unstated_fingertip_reach_is_hand_geometry_unknown(mod):
+    w = World()
+    ctx = w.ctx(**{"robot.describe_gripper": {"finger": {"stated": False, "reach_m": 0.0}}})
+    out = mod.run(ctx, held=held(), hole=hole(), peg=PEG, settle_period=0.0)
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    assert not ctx.calls_to("robot.go_to_pose")

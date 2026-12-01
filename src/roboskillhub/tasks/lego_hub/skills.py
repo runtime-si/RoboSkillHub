@@ -384,11 +384,13 @@ class FlipStudsUp(_HubSkill):
         table_z={"type": "number"},
         studs=_ARR,
         system=_STR,
+        hand=_OBJ,
     )
     routes = {
         "tipped": ("succeeded", None),
         "already_studs_up": ("succeeded", None),
         "blocked": ("failed", "unreachable"),
+        "hand_geometry_unknown": ("failed", "precondition_unmet"),
     }
     measured = ("push_height", "travel", "tips_left")
 
@@ -412,10 +414,11 @@ class FlipStudsUp(_HubSkill):
             brick_position=c["centre"],
             up_vector=c["up_vector"],
             yaw_deg=yaw_used,
-            table_height=float(request.get("table_z", 0.0)),
+            table_height=request.get("table_z"),
             brick_studs=list(request.get("studs", [2, 4])),
             system=request.get("system", "lego"),
             lip_distance=lip,
+            hand=request.get("hand"),
         )
         # The tip is judged by the next face reading, not here: observe the brick for the record.
         return self._finish(

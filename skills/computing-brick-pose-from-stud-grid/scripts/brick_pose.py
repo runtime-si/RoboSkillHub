@@ -65,10 +65,6 @@ brick_len_offset_ (0.2 mm) split over both sides; a 2x4 LEGO is 15.8 x 31.8 mm."
 ONE_WIDE_GRASP_DEPTH_EXTRA = 0.001
 """Deeper grasp for 1-wide bricks [m]: BrickSim's 6 mm instead of 5 mm."""
 
-TIP_REACH = 0.0102
-"""How far closed linear_4310 fingertips reach below the tool centre [m] (the
-YAM station's gripper; pressing-a-brick-onto-studs' TIP_REACH)."""
-
 APPROACH_HEIGHT = 0.04
 """Pre-grasp / press hover over the grasp pose [m]: BrickSim's
 ASSEMBLY_HEIGHT_OFFSET, the press skill's approach_height."""
@@ -100,6 +96,7 @@ ROUTES = (
     "unsupported",
     "ungraspable",
     "unreachable",
+    "hand_geometry_unknown",
 )
 
 
@@ -298,7 +295,8 @@ def run(
     occupied: list[Any] | None = None,
     close_axis: str = "auto",
     grasp_depth: float | None = None,
-    tip_reach: float = TIP_REACH,
+    tip_reach: float | None = None,
+    hand: dict[str, Any] | None = None,
     approach_height: float = APPROACH_HEIGHT,
     jaw_margin: float = JAW_MARGIN,
     use_grasp_frame: bool = True,
@@ -459,6 +457,17 @@ def run(
         out["detail"] = "; ".join(s for s in (where, why, *notes) if s)
         return out
 
+    try:
+        geo = _hand_geometry(
+            ctx,
+            on_arm,
+            {**(hand or {}), **({"tip_reach_m": tip_reach} if tip_reach is not None else {})},
+            "tip_reach_m",
+        )
+    except HandGeometryUnknown as exc:
+        return finish("hand_geometry_unknown", str(exc))
+    tip_reach = geo["tip_reach_m"]
+
     # The grasp: top-down, jaws across the short side (or the long one when
     # that is blocked or asked for), fingertips grasp_depth under the top.
     depth = float(grasp_depth if grasp_depth is not None else preset["grasp_depth"])
@@ -570,17 +579,15 @@ def run(
 
     if check_gripper:
         try:
-            g = ctx.tool("robot.describe_gripper", **on_arm)
-            fit = g.get("width_fit") or {}
-            opening = float(fit.get("at_open_m") or g.get("span_m") or 0.0)
-            if opening and opening < lens[axis_i] + float(jaw_margin):
-                return finish(
-                    "ungraspable",
-                    f"the jaws open {opening * 1e3:.1f} mm; the brick is {lens[axis_i] * 1e3:.1f} mm "
-                    f"across its {'xy'[axis_i]} side (+{jaw_margin * 1e3:.0f} mm margin)",
-                )
-        except Exception as exc:
-            logger.info("computing-brick-pose: gripper not described (%s)", exc)
+            opening = _hand_geometry(ctx, on_arm, hand, "max_opening_m")["max_opening_m"]
+        except HandGeometryUnknown as exc:
+            return finish("hand_geometry_unknown", f"check_gripper: {exc}")
+        if opening < lens[axis_i] + float(jaw_margin):
+            return finish(
+                "ungraspable",
+                f"the jaws open {opening * 1e3:.1f} mm; the brick is {lens[axis_i] * 1e3:.1f} mm "
+                f"across its {'xy'[axis_i]} side (+{jaw_margin * 1e3:.0f} mm margin)",
+            )
 
     if check_reach:
         ok = None
@@ -600,6 +607,37 @@ def run(
             notes.append("the flipped wrist solution is the reachable one")
 
     return finish("computed", "")
+
+
+class HandGeometryUnknown(Exception):
+    """A hand dimension neither the caller's ``hand`` nor the connector states."""
+
+
+def _hand_geometry(
+    ctx: NodeContext, on_arm: dict[str, Any], hand: dict[str, Any] | None, *need: str
+) -> dict[str, float]:
+    """``need`` (tip_reach_m: closed fingertips past the tool centre along the approach;
+    max_opening_m: the open jaws' gap) from ``hand``, else robot.describe_gripper
+    (finger.reach_m when finger.stated, width_fit.at_open_m / span_m)."""
+    got = {k: float(v) for k, v in (hand or {}).items() if k in need and v is not None}
+    if any(k not in got for k in need):
+        try:
+            g = ctx.tool("robot.describe_gripper", **on_arm) or {}
+        except Exception as exc:
+            logger.info("computing-brick-pose: gripper not described (%s)", exc)
+            g = {}
+        finger = g.get("finger") or {}
+        if finger.get("stated", True) and finger.get("reach_m"):
+            got.setdefault("tip_reach_m", float(finger["reach_m"]))
+        opening = (g.get("width_fit") or {}).get("at_open_m") or g.get("span_m")
+        if opening:
+            got.setdefault("max_opening_m", float(opening))
+    missing = [k for k in need if k not in got]
+    if missing:
+        raise HandGeometryUnknown(
+            f"{', '.join(missing)}: not in hand and not stated by robot.describe_gripper"
+        )
+    return got
 
 
 def _ik_ok(ctx: NodeContext, m: np.ndarray, on_arm: dict[str, Any]) -> bool:

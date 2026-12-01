@@ -65,6 +65,7 @@ gap:
     piece_lost: The jaws read at their stop before anything moved, a descent went a whole thickness under the mat without meeting anything, or after the release the wrist depth finds no piece top at the slot.
     unverified: Released after a drop, but the flush check could not run (verify false, no wrist camera, no view reached).
     unreachable: The seated hand pose fails the IK preview, the hover or a turn was not reached, or a move was refused.
+    hand_geometry_unknown: The fingertip reach (tip_reach_m) is neither passed (finger_reach / hand) nor stated by robot.describe_gripper's finger.reach_m; nothing moved, detail names the field.
   canonical_scripts:
     - seat_piece: scripts/seat_piece.py
   examples:
@@ -140,8 +141,8 @@ the piece, not the hand, over its point.
   minus `thickness`.
 - `held_offset`: the piece's reference point minus the tool centre, in the
   world frame at the hand's current rotation; z is the piece's bottom minus the
-  tool centre's z. Default (0, 0, -10.2 mm): centred, bottom level with closed
-  linear_4310 fingertips.
+  tool centre's z. Default (0, 0, -`finger_reach`): centred, bottom level with
+  the closed fingertips.
 - `yaw_error_deg` (0): how far the held piece must turn about the vertical to
   match the slot, from perception.
 - `thickness` (2 mm), `sigma_xy` (1 mm), `sigma_yaw_deg` (2 deg),
@@ -159,7 +160,10 @@ the piece, not the hand, over its point.
   neighbours.
 - `approach`: `wiggle` (default), `tilt_first` or `offset_push` (below), with
   `seam_direction`, `tilt_deg` (10), `tilt_back` (3 mm), `piece_radius`
-  (10 mm), `push_offset` (4 mm), `finger_reach` (10.2 mm).
+  (10 mm), `push_offset` (4 mm).
+- `finger_reach` or `hand.tip_reach_m`: how far the closed fingertips reach past
+  the tool centre; else `robot.describe_gripper`'s `finger.reach_m` (10.2 mm on
+  a YAM linear_4310, for example); with neither, `hand_geometry_unknown`.
 
 ## The constants, and why
 

@@ -23,7 +23,7 @@
   "edges": [["START", "seat"], ["seat", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["seated", "not_seated", "jammed", "piece_lost", "unverified"]
+    "success_values": ["seated", "not_seated", "jammed", "piece_lost", "unverified", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

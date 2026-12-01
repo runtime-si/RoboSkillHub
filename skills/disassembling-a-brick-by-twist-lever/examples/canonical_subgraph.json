@@ -22,7 +22,7 @@
   "edges": [["START", "lever"], ["lever", "END"]],
   "exit": {
     "router_field": "route",
-    "success_values": ["removed", "stuck", "slipped", "neighbour_lifted", "missed", "unverified"]
+    "success_values": ["removed", "stuck", "slipped", "neighbour_lifted", "missed", "unverified", "hand_geometry_unknown"]
   },
   "on_error": "unreachable"
 }

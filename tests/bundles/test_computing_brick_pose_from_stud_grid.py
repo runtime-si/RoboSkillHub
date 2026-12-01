@@ -23,11 +23,29 @@ LEVEL = {"w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0}
 PLATE = {"position": {"x": 0.45, "y": -0.05, "z": 0.012}, "rotation": LEVEL}
 
 
+HAND = {"tip_reach_m": 0.0102, "max_opening_m": 0.094}
+"""The fixtures' hand (a YAM linear_4310's numbers), passed explicitly."""
+
+
+class _WithHand:
+    """The script with ``hand=HAND`` unless a test passes its own."""
+
+    def __init__(self, module):
+        self._module = module
+
+    def __getattr__(self, name):
+        return getattr(self._module, name)
+
+    def run(self, *args, **kwargs):
+        kwargs.setdefault("hand", HAND)
+        return self._module.run(*args, **kwargs)
+
+
 @pytest.fixture(scope="module")
 def script(skills_registry):
     bundle = skills_registry.get(BUNDLE)
     assert bundle.kind == "skill"
-    return bundle.canonical_scripts["brick_pose"].module
+    return _WithHand(bundle.canonical_scripts["brick_pose"].module)
 
 
 def _rot(q):
@@ -431,11 +449,27 @@ def test_jaws_too_narrow_for_the_brick(script):
     ctx = FakeContext(
         {"robot.describe_gripper": {"span_m": 0.034, "width_fit": {"at_open_m": 0.034}}}
     )
-    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, system="duplo")
+    reach = {"tip_reach_m": HAND["tip_reach_m"]}
+    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, system="duplo", hand=reach)
     assert out["route"] == "ungraspable" and "34.0 mm" in out["detail"]
     ctx = FakeContext({"robot.describe_gripper": {"span_m": 0.094}})
-    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, system="duplo")
+    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, system="duplo", hand=reach)
     assert out["route"] == "computed"
+
+
+def test_missing_hand_geometry_is_hand_geometry_unknown(script):
+    out = script.run(_bare(), PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, hand={})
+    assert out["route"] == "hand_geometry_unknown" and "tip_reach_m" in out["detail"]
+    out = script.run(
+        _bare(), PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, hand={"tip_reach_m": 0.01}
+    )
+    assert out["route"] == "hand_geometry_unknown" and "max_opening_m" in out["detail"]
+    ctx = FakeContext({"robot.describe_gripper": {"span_m": 0.08, "finger": {"reach_m": 0.02}}})
+    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, hand={})
+    assert out["route"] == "computed"
+    ctx = FakeContext({"robot.describe_gripper": {"finger": {"stated": False, "reach_m": 0.0}}})
+    out = script.run(ctx, PLATE, [16, 16], "2x2", cell={"x": 0, "y": 0}, hand={})
+    assert out["route"] == "hand_geometry_unknown"
 
 
 def test_grasp_pose_from_grasp_frame_and_heights(script):
@@ -545,7 +579,7 @@ def test_outputs_plug_into_pressing_a_brick_onto_studs(script, press):
     for system in ("lego", "duplo"):
         for key in ("stud_pitch", "stud_height", "stud_diameter", "brick_height"):
             assert script.PRESETS[system][key] == press.PRESETS[system][key]
-    assert script.FOOTPRINT_PLAY == press.FOOTPRINT_PLAY and script.TIP_REACH == press.TIP_REACH
+    assert script.FOOTPRINT_PLAY == press.FOOTPRINT_PLAY
     out = script.run(
         _bare(),
         PLATE,
@@ -558,7 +592,7 @@ def test_outputs_plug_into_pressing_a_brick_onto_studs(script, press):
     # stud bases under it; without a held box its hand hangs body + tip reach -
     # GRASP_DEPTH over that: the grasp computed here.
     assert _p(out["seat_position"])[2] == pytest.approx(0.012 + 0.0096)
-    hang = out["brick_height"] + press.TIP_REACH - press.GRASP_DEPTH
+    hang = out["brick_height"] + HAND["tip_reach_m"] - press.GRASP_DEPTH
     assert _m(out["press_pose"])[:3, 3] == pytest.approx(_p(out["seat_position"]) + [0, 0, hang])
     kwargs = {
         k: out[k]
