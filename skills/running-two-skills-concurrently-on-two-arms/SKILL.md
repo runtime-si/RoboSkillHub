@@ -140,15 +140,20 @@ its arm; the arms share one arbiter that sees every move before it is sent.
 
 - `skill_a`, `skill_b`: hub skill names; `inputs_a`, `inputs_b`: their inputs.
 - `arm_a` (0), `arm_b` (1); -1 for auto with `target_a`, `target_b` (Vec3).
-- `priority_arm` (0), `min_clearance_m` (0.03), `wait_timeout_s` (15).
+- `priority_arm` (0), `min_clearance_m` (0.03), `wait_timeout_s` (8).
 - `on_deadlock` (`sequential` | `pause`): what a wait longer than
   `wait_timeout_s` does. `sequential`: the arm that is not `priority_arm`
   backs off along its own recorded path (tool positions after each move, at
-  least 12 mm apart, in reverse; straight Cartesian legs with its tool
-  orientation held, so a grasp is kept; each leg predicted clear first) only
-  until the other arm's pending move is predicted clear, waits there until
-  the other skill finishes, then carries on (`sequential_fallback` true; the
-  run can still end `both_succeeded`). If backing off its whole path does not
+  least 12 mm apart, in reverse; slow straight Cartesian legs, speed_scale
+  0.3, with its tool orientation held; where that orientation has no IK, a
+  smooth joint trajectory to the joints recorded there, at most 0.35 rad/s;
+  each leg predicted clear first) only until the other arm's pending move is
+  predicted clear, waits there until the other skill finishes, then carries on
+  (`sequential_fallback` true; the run can still end `both_succeeded`). If the
+  arm held a part when it began to back off (`robot.get_gripper` position at
+  least 0.04) and its jaws have closed on nothing after a leg or when it
+  resumes, the run ends `one_failed` and that skill is stopped, so it never
+  goes on to "place" a part it dropped. If backing off its whole path does not
   clear the other arm: `deadlock_timeout`. `pause`: `deadlock_timeout` at once.
 - `mode` (`auto` | `threaded` | `interleaved` | `sequential`),
   `min_tcp_separation_m` (0.10; interleaved and sequential), `segment_m`
@@ -167,8 +172,13 @@ its arm; the arms share one arbiter that sees every move before it is sent.
 - **`SEGMENT_M = 0.05` m, `SEGMENT_RAD = 0.30` rad**: the motion server's
   `BASE_STEP`, so one segment is one server step (4 s budget, replied after
   arrival within 12 mm / 0.04 rad).
-- **`WAIT_TIMEOUT = 15` s**: two of the twin's longest single moves (a 0.4 m
-  carry takes about 6 s at the servo's speed).
+- **`WAIT_TIMEOUT = 8` s**: longer than the twin's longest single move (a 0.4 m
+  carry takes about 6 s at the servo's speed), so a wait only times out when the
+  other arm is not about to finish its move; every second here is a second both
+  arms stand still before the sequential fallback.
+- **`BACKOFF_SPEED_SCALE = 0.3`, `BACKOFF_MAX_RAD_S = 0.35`**: the back-off
+  carries the yielding arm's grasp; at full speed a joint leg shook a 30 mm cube
+  out of the twin's jaws (crossing layout, 2026-11-30).
 
 ## Limits
 

@@ -28,8 +28,8 @@ logger = logging.getLogger(__name__)
 #: is not in the capsule model (about 15 mm off the hand housing).
 MIN_CLEARANCE = 0.03
 #: How long an arm waits for clearance before the run is a deadlock [s]: two of the
-#: twin's longest single moves (a 0.4 m carry at the servo's speed takes ~6 s).
-WAIT_TIMEOUT = 15.0
+#: twin's longest single moves (a 0.4 m carry at the servo's speed takes ~6 s), plus margin.
+WAIT_TIMEOUT = 8.0
 #: Re-check period while waiting [s]; a finished move wakes the waiter at once.
 POLL = 0.05
 #: Tool-centre separation every interleaved / sequential segment keeps from the other
@@ -43,6 +43,12 @@ SEGMENT_M = 0.05
 SEGMENT_RAD = 0.30
 #: Back-off waypoints are recorded at least this far apart [m] (the server's 12 mm arrival).
 BACKOFF_MIN_STEP = 0.012
+#: Back-off legs run slowly so a held part stays in the jaws: Cartesian legs at this
+#: speed_scale, joint legs (where the held orientation has no IK) at this peak joint speed [rad/s].
+BACKOFF_SPEED_SCALE = 0.3
+BACKOFF_MAX_RAD_S = 0.35
+#: Gripper travel fraction under which the jaws hold nothing (a closed, empty linear_4310).
+HOLD_EMPTY = 0.04
 MODES = ("auto", "threaded", "interleaved", "sequential")
 
 #: Robot tools that move an arm; every one goes through the arbiter.
@@ -287,6 +293,8 @@ class _Fallback:
         self.finished_arms: set[int] = set()
         self.path: dict[int, list[dict]] = {}
         self.backoff_steps = 0
+        self.hold_ref: float | None = None
+        self.hold_checked = False
 
     def _try_fallback(self, arm: int, other: int, gap: float, detail: str) -> bool:
         """Called under the lock when ``arm`` timed out; True when the run goes sequential."""
@@ -322,16 +330,71 @@ class _Fallback:
             and math.dist([path[-1][k] for k in "xyz"], [p[k] for k in "xyz"]) < BACKOFF_MIN_STEP
         ):
             return
+        try:
+            js = (self.ctx.tool("robot.get_observation") or {}).get("arms")[arm].get("joint_state")
+            js = js.get("positions", js) if isinstance(js, dict) else js
+            p["joints"] = [float(v) for v in js][:6]
+        except Exception as exc:
+            logger.info("arm %d: no joints to record (%s)", arm, exc)
         path.append(p)
 
     def _clear_for(self, other: int, pending, arm: int) -> bool:
         verdict, gap, _ = self.predictor(self.ctx, other, pending, arm, None)
         return verdict == "ok" and gap >= self.min_clearance
 
+    def _grip(self, arm: int) -> float | None:
+        try:
+            return float(self.ctx.tool("robot.get_gripper", arm_id=arm)["position"])
+        except Exception as exc:
+            logger.info("arm %d: no gripper reading (%s)", arm, exc)
+            return None
+
+    def _hold_lost(self, arm: int, when: str) -> bool:
+        """Under the lock: True (and the run halted as failed) when the yielding arm held a
+        part as it began to back off and its jaws have since closed on nothing."""
+        if self.hold_ref is None or self.hold_ref < HOLD_EMPTY:
+            return False
+        now = self._grip(arm)
+        if now is None or now >= max(HOLD_EMPTY, 0.5 * self.hold_ref):
+            return False
+        self.halt = "failed"
+        self.why = (
+            f"arm {arm} lost the part it held {when} (gripper {self.hold_ref:.3f} -> {now:.3f}); "
+            "its skill was stopped instead of going on without it"
+        )
+        self.cond.notify_all()
+        return True
+
+    def _joint_leg(self, arm: int, joints: list[float]):
+        """A smooth, speed-capped joint trajectory from where the arm stands to ``joints``."""
+        cl = _clearance_module()
+        reading = (self.ctx.tool("robot.get_observation") or {}).get("arms")[arm]
+        q0 = cl._positions(reading.get("joint_state"))[:6]
+        q1 = np.asarray(joints, dtype=float)[:6]
+        n = 12
+        wps = [q0 + (q1 - q0) * (0.5 - 0.5 * math.cos(math.pi * i / n)) for i in range(n + 1)]
+        peak = float(np.max(np.abs(q1 - q0))) * math.pi / 2 / n  # largest step at mid-leg [rad]
+        dt = max(0.02, peak / BACKOFF_MAX_RAD_S)
+        return self.ctx.tool(
+            "robot.execute_trajectory",
+            trajectory={"waypoints": [{"positions": [float(v) for v in w]} for w in wps]},
+            waypoint_dt_s=dt,
+            arm_id=arm,
+        )
+
+    def _cartesian_leg(self, arm: int, pose: dict):
+        try:
+            return self.ctx.tool(
+                "robot.go_to_pose_cartesian", pose=pose, arm_id=arm, speed_scale=BACKOFF_SPEED_SCALE
+            )
+        except TypeError:  # a connector without speed_scale
+            return self.ctx.tool("robot.go_to_pose_cartesian", pose=pose, arm_id=arm)
+
     def _retreat_yield(self, arm: int) -> None:
         """Under the lock: back the yielding arm off along its own recorded path (reverse
-        order, straight Cartesian legs, its tool orientation held, so a grasp is kept)
-        only until the other arm's pending move is predicted clear."""
+        order, slow straight Cartesian legs with its tool orientation held where IK allows,
+        else slow joint legs to the recorded joints) only until the other arm's pending move
+        is predicted clear; a part it held must still be in the jaws after every leg."""
         self.yield_retreated = True
         other = self._other(arm)
         pending = self._pending_of(other)
@@ -347,12 +410,20 @@ class _Fallback:
             )
             self.cond.notify_all()
             return
+        if self.hold_ref is None:
+            self.hold_ref = self._grip(arm)
         path = self.path.setdefault(arm, [])
         while len(path) > 1:
             path.pop()  # where it stands
-            pose = {"position": dict(path[-1]), "rotation": rotation}
+            pose = {"position": {k: path[-1][k] for k in "xyz"}, "rotation": rotation}
             plan = ("poses", {"waypoints": [{"pose": pose, "cartesian": True}]})
             verdict, gap, detail = self.predictor(self.ctx, arm, plan, other, None)
+            joints = path[-1].get("joints")
+            if verdict == "unknown" and joints:
+                # no IK for the held rotation there: retrace the recorded joints instead
+                plan = ("trajectory", {"waypoints": [{"positions": joints}]})
+                verdict, gap, detail = self.predictor(self.ctx, arm, plan, other, None)
+                pose = None
             if verdict != "ok" or gap < self.min_clearance:
                 self.halt = "deadlock"
                 self.why = (
@@ -362,7 +433,10 @@ class _Fallback:
                 return
             with self.motion:
                 try:
-                    reply = self.ctx.tool("robot.go_to_pose_cartesian", pose=pose, arm_id=arm)
+                    if pose is None:
+                        reply = self._joint_leg(arm, joints)
+                    else:
+                        reply = self._cartesian_leg(arm, pose)
                 except Exception as exc:
                     reply = {"reached": False, "reason": str(exc)}
             if not _arrived(reply):
@@ -372,6 +446,8 @@ class _Fallback:
                 return
             self.backoff_steps += 1
             self.log.append((arm, "backed_off", time.monotonic()))
+            if self._hold_lost(arm, "while backing off"):
+                return
             if self._clear_for(other, pending, arm):
                 self.cond.notify_all()
                 return
@@ -426,6 +502,15 @@ class Arbiter(_Fallback):
                 while True:
                     if self.halt:
                         raise _Halted(self.halt)
+                    if (
+                        arm == self.yield_arm
+                        and self.yield_retreated
+                        and not self._yielding(arm)
+                        and not self.hold_checked
+                    ):
+                        self.hold_checked = True
+                        if self._hold_lost(arm, "while it waited for the other arm"):
+                            raise _Halted(self.halt)
                     if self._yielding(arm):
                         if not self.yield_retreated or self.blocked[other]:
                             self._retreat_yield(arm)
