@@ -31,6 +31,11 @@ position error plus the object's sway. Under this the skill places instead."""
 PLACE_ABOVE_FLOOR = 0.005
 """Gap between the object's lowest point and the bin floor for the fallback place [m]."""
 
+ARRIVE_TOL = 0.012
+"""A move the connector reports as not reached still counts when the tool centre reads back within this
+of the target [m]: the real YAM station's per-move tolerance. The twin's servo reported ``timeout`` with
+the hand within 1 mm of the pose over the bin."""
+
 DROPPED_MARGIN = 0.003
 """A jaw gap within this of the closed stop means the object is already gone [m]."""
 
@@ -115,12 +120,22 @@ def run(
     ee = ee.get("pose", ee)
     rotation = ee["rotation"]
 
-    def go(z_bottom: float) -> str:
-        p = {"x": float(rim[0]), "y": float(rim[1]), "z": float(z_bottom + bottom_below_tool_m)}
-        return _refusal(
+    def move(p: dict[str, float]) -> str:
+        why = _refusal(
             ctx.tool(
                 "robot.go_to_pose_cartesian", pose={"position": p, "rotation": rotation}, **arm
             )
+        )
+        if not why:
+            return ""
+        now = _xyz(ctx.tool("robot.get_ee_pose", **arm))
+        if float(np.linalg.norm(now - _xyz(p))) <= ARRIVE_TOL:
+            return ""
+        return why
+
+    def go(z_bottom: float) -> str:
+        return move(
+            {"x": float(rim[0]), "y": float(rim[1]), "z": float(z_bottom + bottom_below_tool_m)}
         )
 
     if not held():
@@ -146,9 +161,7 @@ def run(
         "y": float(here[1]),
         "z": max(float(here[2]), cruise + bottom_below_tool_m),
     }
-    if why := _refusal(
-        ctx.tool("robot.go_to_pose_cartesian", pose={"position": lift, "rotation": rotation}, **arm)
-    ):
+    if why := move(lift):
         out["detail"] = f"lift to cruise: {why}"
         return out
     if why := go(cruise):

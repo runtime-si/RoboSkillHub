@@ -17,8 +17,9 @@ def drop(skills_registry):
 
 
 class Station:
-    def __init__(self, held=True, land=(0.5, 0.0, 0.02), refuse=False):
+    def __init__(self, held=True, land=(0.5, 0.0, 0.02), refuse=False, timeout_off=None):
         self.hand = [0.3, 0.0, 0.2]
+        self.timeout_off = timeout_off
         self.held = held
         self.land = land
         self.refuse = refuse
@@ -29,6 +30,9 @@ class Station:
             if self.refuse:
                 return {"outcome": "unreachable", "reason": "ik"}
             self.hand = [pose["position"][k] for k in "xyz"]
+            if self.timeout_off is not None:
+                self.hand[0] += self.timeout_off
+                return {"outcome": "timeout", "reached": False}
             return {"outcome": "reached"}
 
         def opened(**_):
@@ -96,3 +100,13 @@ def test_empty_hand(drop):
 def test_refused_carry(drop):
     out = drop.run(FakeContext(Station(refuse=True).tools()), **ARGS)
     assert out["route"] == "unreachable" and "cruise" in out["detail"]
+
+
+def test_timeout_within_tolerance_counts_as_arrived(drop):
+    st = Station(timeout_off=0.002)
+    assert drop.run(FakeContext(st.tools()), **ARGS)["route"] == "landed"
+
+
+def test_timeout_far_off_is_unreachable(drop):
+    st = Station(timeout_off=0.05)
+    assert drop.run(FakeContext(st.tools()), **ARGS)["route"] == "unreachable"
