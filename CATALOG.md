@@ -649,7 +649,7 @@ Proposes and checks 6-DoF parallel-jaw grasps on one object's world point cloud 
 
 - **Weights**: `https://raw.githubusercontent.com/lianghongzhuo/PointNetGPD/23d939228db07c34923104f7f66b2b5cce6dcf51/data/pointnetgpd_3class.model`
 - **Runs**: in its own environment over `stdio-msgpack`
-- **Note**: The network was trained on Robotiq-85 closing regions; on the linear_4310's smaller region its score is out of distribution (see Measured).
+- **Note**: The network was trained on Robotiq-85 closing regions; on the linear_4310's region (94 mm open, 74 mm deep) its score is out of distribution (see Measured).
 - **Functions**:
   - `pointnetgpd.propose`: Ranked 6-DoF grasps (fingertip-line centre, approach, closing axis, rotation, width, closing heading, scores) on a segmented world point cloud, YAM linear_4310 geometry by default.
   - `pointnetgpd.check`: Whether one hand pose is a valid grasp of a cloud (collision, table, points between the fingers, span), with the reasons.
