@@ -94,6 +94,10 @@ class Robot:
             {
                 "robot.get_observation": lambda: obs(),
                 "robot.describe_arm": lambda arm_id=0: {},
+                "robot.describe_gripper": lambda arm_id=0, **_: {
+                    "span_m": 0.094,
+                    "min_grasp_width_m": 0.0,
+                },
                 "robot.forward_kinematics": fk,
                 "robot.move_to_joints": move,
                 "robot.solve_ik": ik,

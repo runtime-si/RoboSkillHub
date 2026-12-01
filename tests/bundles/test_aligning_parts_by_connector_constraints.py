@@ -218,7 +218,13 @@ def test_ldraw_plans_round_trip_through_connector_statements(script, name, skill
     plan = (
         skills_registry.get("planning-brick-assembly-order").canonical_scripts["plan_order"].module
     )
-    po = plan.run(FakeContext({}), steps_json=out["steps_json"], system="lego", check_fingers=False)
+    po = plan.run(
+        FakeContext({}),
+        steps_json=out["steps_json"],
+        system="lego",
+        check_fingers=False,
+        jaw_opening=0.094,
+    )
     assert po["n_placed"] == len(meta), po["detail"]
 
 

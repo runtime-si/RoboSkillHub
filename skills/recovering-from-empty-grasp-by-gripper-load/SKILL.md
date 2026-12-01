@@ -15,7 +15,7 @@ metadata:
       code: https://github.com/HyuanTan/lerobot_far/blob/f8bf405bcd2e/src/lerobot/async_inference/smart_robot_client.py
       upstream_license: MIT
 gap:
-  requires: {connector: [robot.describe_gripper, robot.go_home]}
+  requires: {connector: [robot.describe_gripper]}
   allowed_tools:
     - robot.describe_gripper
     - robot.get_gripper

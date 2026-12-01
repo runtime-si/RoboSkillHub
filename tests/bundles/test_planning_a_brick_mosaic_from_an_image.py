@@ -579,6 +579,7 @@ def test_pose_cell_and_cells_feed_the_pose_skill(script, pose_script):
             grasp_depth=0.002,
             use_grasp_frame=False,
             check_gripper=False,
+            tip_reach=0.0102,
             occupied=done,
         )
         # Row by row, a part soon has a placed neighbour on one side along both axes: the pose
@@ -597,6 +598,7 @@ def test_pose_cell_and_cells_feed_the_pose_skill(script, pose_script):
         system="lego",
         use_grasp_frame=False,
         check_gripper=False,
+        tip_reach=0.0102,
         occupied=out["placements"],
     )
     assert clash["route"] == "collides"

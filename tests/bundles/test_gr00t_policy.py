@@ -531,7 +531,11 @@ def test_example_plan_feeds_the_next_brick_glue(tmp_path):
         "plan_order", SKILLS_ROOT / "skills/planning-brick-assembly-order/scripts/plan_order.py"
     )
     nxt = _load("next_brick", EXAMPLE / "scripts/next_brick.py")
-    planned = plan.run(FakeContext({}), steps_json=json.dumps(make.DEFAULT_BUILD))
+    planned = plan.run(
+        FakeContext({}),
+        steps_json=json.dumps(make.DEFAULT_BUILD),
+        hand={"span_m": 0.094, "finger": {"thickness_m": 0.0039, "width_m": 0.0155}},
+    )
     assert planned["route"] == "sequence_ready", planned["detail"]
     out = nxt.run(FakeContext({}), sequence_json=planned["sequence_json"])
     assert out["part_name"] == "red 2x2 DUPLO brick" and out["remaining"] == 0
