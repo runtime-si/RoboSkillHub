@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-34 tools, 189 skills, 4 policies, 1 recipe and 2 papers.
+35 tools, 190 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -21,6 +21,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`d405-stereo`](#d405-stereo) | perceive | Depth the way a RealSense D405 measures it, from a rendered passive IR stereo pair (18 mm baseline, no projector). | any |
 | [`depth`](#depth) | perceive | Robbyant LingBot-Depth v0.5 run locally on a GPU. | any |
 | [`dinov2`](#dinov2) | perceive | DINOv2 (facebook/dinov2-base or -small, Apache-2.0) embeddings of regions of one RGB frame. | any |
+| [`embodied-r1`](#embodied-r1) | perceive | Embodied-R1.5 (Qwen3-VL-8B, Apache-2.0) or Embodied-R1-3B as an open, local embodied pointer and step checker. | any |
 | [`geco`](#geco) | perceive | GeCo low-shot detection and counting (MIT code; weights licence unstated. | any |
 | [`gemini-er`](#gemini-er) | perceive | Open-vocabulary 2D detection and pointing via the Gemini Robotics-ER API. | any |
 | [`geometry`](#geometry) | perceive | Pure-math 3D geometry toolbox. | any, *tuned on* panda |
@@ -233,6 +234,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`centering-a-part-with-the-gripper`](#centering-a-part-with-the-gripper) | recover | Centres a loose part between the jaws without perceiving it. | any |
 | [`checkpointing-assembly-state-for-resume`](#checkpointing-assembly-state-for-resume) | recover | Saves and restores the state of a long assembly run (a 550-piece jigsaw, a LEGO build, a domino layout) so a run… | any |
 | [`correcting-insertion-offset-from-port-opening`](#correcting-insertion-offset-from-port-opening) | recover | Re-centres a held part over a port before or after a failed insertion using cameras only. | any |
+| [`grounding-and-correcting-steps-with-embodied-r1`](#grounding-and-correcting-steps-with-embodied-r1) | recover | Checks one executed step on a camera frame with Embodied-R1.5 (tools/embodied-r1) and, when it failed, points at where… | any |
 | [`recovering-from-empty-grasp-by-gripper-load`](#recovering-from-empty-grasp-by-gripper-load) | recover | Grasp at a given pose and, when the jaws close on nothing (they ran to the closed stop, and with a load-reporting… | any |
 | [`replanning-with-an-execution-critic`](#replanning-with-an-execution-critic) | recover | CLEA's critic - before the graph executes its next action, a VLM reads the task, the subgoal, what was done so far and… | any |
 | [`returning-to-a-recorded-pose`](#returning-to-a-recorded-pose) | recover | Opens the gripper and drives the arm back to a joint configuration recorded earlier in the episode, then checks from a… | any |
@@ -313,6 +315,19 @@ DINOv2 (facebook/dinov2-base or -small, Apache-2.0) embeddings of regions of one
 - **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
 - **Functions**:
   - `dinov2.embed_regions`: DINOv2 unit embeddings of boxes or masks of one RGB frame ([mask-pooled patch tokens | CLS]).
+
+### embodied-r1
+
+perceive · robots: any · tasks: pick-place, recovery · Apache-2.0 · v0.1.0 · [`SKILL.md`](tools/embodied-r1/SKILL.md) · [upstream](https://github.com/pickxiguapi/Embodied-R1/tree/41c4f683db87)
+
+Embodied-R1.5 (Qwen3-VL-8B, Apache-2.0) or Embodied-R1-3B as an open, local embodied pointer and step checker - points at the object an expression names (REG), the part to act on (OFG, affordance), where the manipulated object should go (RRG), or an 8-point visual trace (VTG), and answers free-form or yes/no questions about a frame (did the step succeed, where did it fail). Use when a workflow needs gemini-er-style pointing or a step-success judgment without a hosted API, on a GPU host with ~20 GB free.
+
+- **Weights**: `hf://IffYuan/Embodied-R1.5@c6765aae9ff10325b1764d45b8682e6cccaacad8`
+- **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
+- **Functions**:
+  - `embodied-r1.point`: Point at objects (REG), affordance regions (OFG), place targets (RRG) or an 8-point trace (VTG); frame pixels.
+  - `embodied-r1.query`: Free-form question about a frame; returns the &lt;answer&gt; body.
+  - `embodied-r1.query_yes_no`: Yes/no question about a frame (did the step succeed?); a bool.
 
 ### geco
 
@@ -3508,6 +3523,22 @@ Re-centres a held part over a port before or after a failed insertion using came
   - `offset_too_large`: The consensus lies more than max_port_offset (8 mm) from the estimate, or the next step would take the commanded correction past max_total (6 mm); re-perceive the port rather than correct. An opening near the bound can be measured short until the hand has stepped toward it, so the hand may have moved before this exit.
   - `no_convergence`: After max_steps (8) moves the part is still not centred in min_views views; the hand is where the last step left it.
   - `unreachable`: The hand's pose could not be read, or a step was refused or reported out of reach.
+
+### grounding-and-correcting-steps-with-embodied-r1
+
+recover · robots: any · tasks: pick-place, recovery · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/grounding-and-correcting-steps-with-embodied-r1/SKILL.md) · [upstream](https://github.com/pickxiguapi/Embodied-R1/tree/41c4f683db87)
+
+Checks one executed step on a camera frame with Embodied-R1.5 (tools/embodied-r1) and, when it failed, points at where it went wrong and proposes a correction point - where the object should go (RRG) or what to act on next (OFG) - after R1.5's Planner-Grounder-Corrector loop. Use after a pick, place or insert whose outcome is uncertain, when the recovery needs a pixel target (to lift to 3D with depth) rather than only a failure label.
+
+- **In**: `step` string
+- **Out**: `step_ok` bool, `detail` string
+- **Calls**: [`embodied-r1`](#embodied-r1); connector `robot.get_observation`
+- **Scripts**: [`check`](skills/grounding-and-correcting-steps-with-embodied-r1/scripts/check_and_correct.py)
+- **Exits**:
+  - `step_ok`: The model judged the step done on this frame; nothing else was asked.
+  - `correction_point`: The step was judged failed (or assume_failed) and the model gave a correction point in frame pixels (correction_point; error_point too when it located the failure).
+  - `error_localized`: The step was judged failed and the failure was located (error_point) but no correction point parsed.
+  - `unresolved`: No RGB frame, or the step was judged failed and neither point parsed.
 
 ### recovering-from-empty-grasp-by-gripper-load
 
