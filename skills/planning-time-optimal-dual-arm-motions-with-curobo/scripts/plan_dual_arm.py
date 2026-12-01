@@ -14,7 +14,7 @@ import json
 import math
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 
@@ -409,6 +409,18 @@ def plan(
     }
 
 
+class Output(TypedDict, total=False):
+    exit: str
+    detail: str
+    makespan_s: float
+    hz: float
+    rows: int
+    tracks: list
+    waypoints: list
+    min_inter_arm_sphere_m: float
+    path_points: int
+
+
 def run(
     ctx,
     start: dict,
@@ -417,7 +429,7 @@ def run(
     amax: float = AMAX,
     jmax: float = JMAX,
     hz: float = HZ,
-) -> dict[str, Any]:
+) -> Output:
     global _PLANNER
     if _PLANNER is None:
         _PLANNER = DualArmPlanner()

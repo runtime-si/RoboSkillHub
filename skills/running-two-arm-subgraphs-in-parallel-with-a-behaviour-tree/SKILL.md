@@ -26,6 +26,7 @@ metadata:
       code: https://github.com/splintered-reality/py_trees/blob/devel/py_trees/composites.py
       upstream_license: BSD-3-Clause
 gap:
+  requires: {connector: [robot.describe_robot, robot.grasp_frame]}
   allowed_tools:
     - robot.get_observation
     - robot.describe_robot

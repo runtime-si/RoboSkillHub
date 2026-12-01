@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 from gap import NodeContext
@@ -127,6 +127,16 @@ def build_bank(ctx: NodeContext, references: list[dict[str, Any]], default_image
     return {"labels": labels, "embeddings": np.concatenate(embs)}
 
 
+class Output(TypedDict, total=False):
+    route: str
+    detail: str
+    n_proposals: int
+    instances: list
+    counts: dict
+    classes: list
+    bank: dict
+
+
 def run(
     ctx: NodeContext,
     references: list[dict[str, Any]] | None = None,
@@ -141,7 +151,7 @@ def run(
     min_margin: float = MIN_MARGIN,
     top_k: int = TOP_K,
     keep_unknown: bool = False,
-) -> dict[str, Any]:
+) -> Output:
     """Label the frame's part proposals (``masks`` | ``boxes`` | sam3 ``prompt``) against a bank."""
     out: dict[str, Any] = {"instances": [], "counts": {}, "n_proposals": 0, "detail": ""}
     if bank is None or not bank.get("labels"):
