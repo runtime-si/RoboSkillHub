@@ -1,0 +1,9 @@
+{
+  "skill": "running-two-arm-subgraphs-in-parallel-with-a-behaviour-tree",
+  "inputs": {"branches": "string"},
+  "outputs": {"branch_routes": {"$ref": "bt.branch_routes"}, "first_done": {"$ref": "bt.first_done"}},
+  "nodes": {"bt": {"type": "script", "script": "scripts/run_bt.py", "inputs": {"branches": {"$ref": "in.branches"}, "policy": "all"}}},
+  "edges": [["START", "bt"], ["bt", "END"]],
+  "exit": {"router_field": "route", "success_values": ["all_succeeded", "one_succeeded", "branch_failed", "region_timeout", "invalid"]},
+  "on_error": "invalid"
+}
