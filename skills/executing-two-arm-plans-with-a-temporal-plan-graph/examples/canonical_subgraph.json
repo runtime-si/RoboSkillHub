@@ -1,0 +1,11 @@
+{
+  "skill": "executing-two-arm-plans-with-a-temporal-plan-graph",
+  "inputs": {},
+  "outputs": {"n_edges": {"$ref": "tpg.n_edges"}},
+  "nodes": {"tpg": {"type": "script", "script": "scripts/run_tpg.py", "inputs": {
+    "trajectory_a": {"times": [0.0, 2.0], "joints": [[0, 0, 0, 0, 0, 0], [0.3, 1.2, 1.0, 0, 0, 0]]},
+    "trajectory_b": {"times": [0.0, 2.0], "joints": [[0, 0, 0, 0, 0, 0], [-0.3, 1.2, 1.0, 0, 0, 0]]}}}},
+  "edges": [["START", "tpg"], ["tpg", "END"]],
+  "exit": {"router_field": "route", "success_values": ["both_done", "dependency_timeout", "collision_edge_violated", "start_collision"]},
+  "on_error": "dependency_timeout"
+}

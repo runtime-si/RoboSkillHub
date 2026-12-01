@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-34 tools, 188 skills, 4 policies, 1 recipe and 2 papers.
+34 tools, 189 skills, 4 policies, 1 recipe and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -146,6 +146,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`disassembling-a-brick-by-twist-lever`](#disassembling-a-brick-by-twist-lever) | execute | Removes a seated LEGO or DUPLO brick with a parallel gripper and no force sensor. | any |
 | [`executing-feature-mating`](#executing-feature-mating) | execute | Executes a supplied feature-mating plan for an already-held rigid object. | any |
 | [`executing-held-object-motion`](#executing-held-object-motion) | execute | Executes an ordered, collision-aware pose sequence for an already-grasped rigid object without releasing it. | any |
+| [`executing-two-arm-plans-with-a-temporal-plan-graph`](#executing-two-arm-plans-with-a-temporal-plan-graph) | execute | Runs two arms' timed joint plans so that each arm goes at its own pace and waits only where its path actually crosses… | yam, 2 arms |
 | [`grasping-a-cable-by-its-plug`](#grasping-a-cable-by-its-plug) | execute | Grasps a cable by the rigid plug at its end rather than by its thin jacket. | any |
 | [`grasping-a-cable-lying-flat`](#grasping-a-cable-lying-flat) | execute | Grasps a thin cable lying flat on a table. | any |
 | [`grasping-by-wrist-camera-servoing`](#grasping-by-wrist-camera-servoing) | execute | Grasps a small part by closed-loop eye-in-hand servoing. | any |
@@ -2085,6 +2086,22 @@ Executes an ordered, collision-aware pose sequence for an already-grasped rigid 
   - `reoriented`: The held-object waypoint sequence completed while the gripper remained closed.
   - `reached`: Only the first (approach) waypoint of a placement plan was executed; the object is held at the approach pose.
   - `blocked`: A planner refused a waypoint, or a waypoint motion failed before the requested pose was reached.
+
+### executing-two-arm-plans-with-a-temporal-plan-graph
+
+execute · robots: yam, 2 arms · tasks: bimanual · MIT · v0.1.0 · [`SKILL.md`](skills/executing-two-arm-plans-with-a-temporal-plan-graph/SKILL.md) · [upstream](https://github.com/intelligent-control-lab/APEX-MR/blob/46a9448/src/tpg.cpp)
+
+Runs two arms' timed joint plans so that each arm goes at its own pace and waits only where its path actually crosses the other's - APEX-MR's Temporal Plan Graph - each plan resampled into nodes, a cross-arm edge wherever one arm's node collides (YAM sphere model, from inserting-pauses-to-resolve-two-arm-conflicts / tools/yam-spheres) with the other arm's earlier nodes ("start only after the other has passed"), and two threads executing robot.move_to_joints node by node, waiting on those edges. Use when two timed plans that are collision-free as planned (from inserting-pauses-to-resolve-two-arm-conflicts or a dual-arm planner) run on real arms whose speeds drift, so the timing alone no longer keeps them apart.
+
+- **In**: -
+- **Out**: `n_edges` int, `min_clearance_m` float
+- **Calls**: connector `robot.move_to_joints`
+- **Scripts**: [`run_tpg`](skills/executing-two-arm-plans-with-a-temporal-plan-graph/scripts/run_tpg.py)
+- **Exits**:
+  - `both_done`: Both arms executed every node; waits / wait_s say how often and how long each waited on a cross-arm edge.
+  - `dependency_timeout`: An arm waited wait_timeout (20 s) on one edge, a move was refused, or the TPG could not be built (one arm's plan ends in the other's way).
+  - `collision_edge_violated`: At a node the two arms' spheres came within margin anyway (the edges did not cover it); that arm stopped.
+  - `start_collision`: The two plans' first configurations already collide.
 
 ### grasping-a-cable-by-its-plug
 
