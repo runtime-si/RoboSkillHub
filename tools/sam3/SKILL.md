@@ -12,7 +12,7 @@ metadata:
   hub:
     stage: perceive
     embodiments: [any]
-    version: 0.1.0
+    version: 0.2.0
     provenance:
       code: https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/tools/sam3
       upstream_license: MIT
@@ -26,6 +26,7 @@ gap:
     - sam3.segment_text: Segment all instances matching a text description (masks, scores, boxes best-first).
     - sam3.segment_point: Segment the object at a pixel coordinate (multimask, best-first).
     - sam3.segment_box: Segment within a bounding box, optionally refined by a foreground point.
+    - sam3.detect_like: Find every instance like the given exemplar boxes (visual-exemplar prompts, optional negative boxes and text); masks, scores, boxes best-first, exemplars dropped.
     - sam3.tracker_init: Open a tracker session seeded with one frame + a text/box/point prompt.
     - sam3.tracker_update: Advance a tracker session by one frame (mask, box, confidence).
     - sam3.tracker_close: Free a tracker session (idempotent).
@@ -83,3 +84,7 @@ Model weights download on first model build. Device is taken from
   call; an evicted/unknown `tracker_id` raises `ToolError`.
 - `tracker_init` returns `object_present=False` with an empty `tracker_id`
   (no exception) when the initial detection finds nothing.
+
+`GAP_SAM3_CHECKPOINT=/path/sam3.pt` loads a local checkpoint instead of the gated
+`facebook/sam3` download (hosts without an HF token; the ModelScope mirror
+`facebook/sam3` serves the same `sam3.pt`).
