@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-36 tools, 197 skills, 4 policies, 2 recipes and 2 papers.
+37 tools, 197 skills, 4 policies, 2 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -45,6 +45,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`curobo`](#curobo) | plan | NVIDIA cuRobo motion planning. | any, *tuned on* panda |
 | [`grconvnet`](#grconvnet) | propose | Proposes ranked top-down parallel-jaw grasps from one RGB-D frame with GR-ConvNet (skumra/robotic-grasping), on CPU… | any |
 | [`molmo-motion`](#molmo-motion) | propose | AllenAI MolmoMotion-4B run locally on a GPU. | any |
+| [`pointnetgpd`](#pointnetgpd) | propose | Proposes and checks 6-DoF parallel-jaw grasps on one object's world point cloud with PointNetGPD… | any, *tuned on* yam_i2rt |
 | [`robobrain`](#robobrain) | propose | BAAI RoboBrain 2.5-4B run locally on a GPU. | any |
 | [`workcell`](#workcell) | execute | Typed JSON boundary for RoboSkillHub workcell capabilities and station descriptions. | yam_i2rt |
 | [`musc`](#musc) | verify | MuSc zero-shot mutual anomaly scoring (MuSc / MuSc-V2, MIT) on DINOv2 (facebook/dinov2-base, Apache-2.0). | any |
@@ -639,6 +640,19 @@ AllenAI MolmoMotion-4B run locally on a GPU -- forecasts where chosen pixels (a 
 - **Runs**: in its own environment over `stdio-msgpack`, needs a GPU
 - **Functions**:
   - `molmo-motion.forecast`: Forecast query pixels' motion under an instruction (pixels per step; camera/world points with depth).
+
+### pointnetgpd
+
+propose · robots: any, *tuned on* yam_i2rt · tasks: pick-place, insertion · MIT · v0.1.0 · [`SKILL.md`](tools/pointnetgpd/SKILL.md) · [upstream](https://github.com/lianghongzhuo/PointNetGPD/tree/23d939228db07c34923104f7f66b2b5cce6dcf51)
+
+Proposes and checks 6-DoF parallel-jaw grasps on one object's world point cloud with PointNetGPD (lianghongzhuo/PointNetGPD) -- GPG candidates from surface normals and the principal axis, kept only when the YAM linear_4310's fingers and palm are collision free and the fingertips clear the table, scored by the points inside the closing region (the 3-class PointNet, CPU, or a geometric score without torch). Use when a pick of a thin or long part -- a pen, a marker, a peg -- needs grasps checked against the real finger geometry on a sparse depth cloud, with the target already segmented (a mask's depth back-projected) and the table height known; `pointnetgpd.check` grades any other proposer's pose the same way.
+
+- **Weights**: `https://raw.githubusercontent.com/lianghongzhuo/PointNetGPD/23d939228db07c34923104f7f66b2b5cce6dcf51/data/pointnetgpd_3class.model`
+- **Runs**: in its own environment over `stdio-msgpack`
+- **Note**: The network was trained on Robotiq-85 closing regions; on the linear_4310's smaller region its score is out of distribution (see Measured).
+- **Functions**:
+  - `pointnetgpd.propose`: Ranked 6-DoF grasps (fingertip-line centre, approach, closing axis, rotation, width, closing heading, scores) on a segmented world point cloud, YAM linear_4310 geometry by default.
+  - `pointnetgpd.check`: Whether one hand pose is a valid grasp of a cloud (collision, table, points between the fingers, span), with the reasons.
 
 ### robobrain
 
