@@ -56,19 +56,20 @@ CHECKPOINT_URL = (
 )
 CHECKPOINT_SHA256 = "5b7dea7f269c6345cb2ed862449c257fffa6dc6ffc459f1ec9b853971b035d61"
 
-#: YAM linear_4310 hand, metres. finger_width (along the minor axis) 15.5 mm and
-#: finger_thickness (along the closing axis) 3.9 mm are the pad dimensions;
-#: max_opening 47.5 mm is the opening this port was asked to plan with (the
-#: hub's twin quotes 94 mm blade-tip span at full command, so pass the
-#: connector's ``robot.describe_gripper`` value when it differs). finger_length
-#: 20 mm (closing region depth) and palm_depth 15 mm are estimates from the
-#: "fingertips ~10 mm below the tool centre" note, not measurements.
+#: YAM linear_4310 hand (i2rt blade tips), metres, measured on i2rt's
+#: linear_4310.xml. Each finger slides 0..47.5 mm, so the blade-tip gap at full
+#: open is 94 mm. finger_width (minor axis) 15.5 mm and finger_thickness
+#: (closing axis) 3.9 mm are the blade at its tip; the inner face is clear for
+#: 74 mm back from the tip (finger_length) before the finger yoke's crossbar,
+#: and palm_depth 81 mm runs from there to the top of the gripper housing.
+#: Stations fitted with other fingers (fin-ray) open less: pass the connector's
+#: ``robot.describe_gripper``.
 YAM_LINEAR_4310: dict[str, float] = {
-    "max_opening": 0.0475,
+    "max_opening": 0.094,
     "finger_width": 0.0155,
     "finger_thickness": 0.0039,
-    "finger_length": 0.020,
-    "palm_depth": 0.015,
+    "finger_length": 0.074,
+    "palm_depth": 0.081,
 }
 
 #: Upstream's network input size, vote count and the fewest points it sends

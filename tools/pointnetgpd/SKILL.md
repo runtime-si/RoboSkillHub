@@ -30,7 +30,7 @@ metadata:
       code: https://github.com/lianghongzhuo/PointNetGPD/tree/23d939228db07c34923104f7f66b2b5cce6dcf51
       upstream_license: MIT
       paper: https://arxiv.org/abs/1809.06267
-    notes: The network was trained on Robotiq-85 closing regions; on the linear_4310's smaller region its score is out of distribution (see Measured).
+    notes: The network was trained on Robotiq-85 closing regions; on the linear_4310's region (94 mm open, 74 mm deep) its score is out of distribution (see Measured).
 gap:
   requires: {weights: true}
   serving:
@@ -67,11 +67,15 @@ full-pose arm, `rotation` (columns = the three axes).
 
 | key | value | from |
 | --- | --- | --- |
-| `max_opening` | 47.5 mm | the porting brief's figure. The hub's twin notes quote 94 mm blade-tip span at full command (`grconvnet`'s default); pass `describe_gripper` when they differ |
-| `finger_width` | 15.5 mm | pad, minor axis |
-| `finger_thickness` | 3.9 mm | pad, closing axis |
-| `finger_length` | 20 mm | estimate (closing-region depth), not measured |
-| `palm_depth` | 15 mm | estimate |
+| `max_opening` | 94 mm | blade-tip gap at full open: each finger slides 0-47.5 mm (`joint7`/`joint8` range in i2rt's `linear_4310.xml`) |
+| `finger_width` | 15.5 mm | blade at the tip, minor axis |
+| `finger_thickness` | 3.9 mm | blade at the tip, closing axis |
+| `finger_length` | 74 mm | inner face clear from the tip back to the finger yoke's crossbar |
+| `palm_depth` | 81 mm | crossbar to the top of the gripper housing |
+
+These are the i2rt blade fingers, which the twin models. A station fitted with
+other fingers (the fin-ray pair) opens less and reaches further past the tool
+centre; pass `describe_gripper` there.
 
 Upstream's Robotiq-85 values (85 mm opening, 25.5 mm fingers) were what the
 network saw in training.
@@ -82,7 +86,8 @@ Recorded real pen frames (`~/yam_gap/pens/runs/*/pen_*_black_*.npz`, wrist
 D405-class camera, Expo markers and pens lying on the table), every 6th frame,
 20 frames. The pen is the most elongated connected blob 4-30 mm above the
 table (`eval_pens.py`); each proposer's pose is graded by `check_grasp` with
-the geometry above (`n_samples=60`, 1500 points per pen, CPU).
+the earlier defaults (47.5 mm opening, 20 mm fingers, 15 mm palm; not re-run
+with the measured geometry above) (`n_samples=60`, 1500 points per pen, CPU).
 
 | proposer | top-1 valid | notes |
 | --- | --- | --- |
