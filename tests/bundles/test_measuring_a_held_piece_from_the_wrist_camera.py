@@ -42,13 +42,13 @@ def piece():
     return poly, mask
 
 
-def _frame(poly, x, y, yaw_deg, cam_off=(0.0, 0.012, 0.07)):
+def _frame(poly, x, y, yaw_deg, cam_off=(0.0, 0.012, 0.07), hang=HANG):
     """Depth from a camera on the tool looking straight down: the piece's top, the blades (near), the mat."""
     a = math.radians(yaw_deg)
     r = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
     world_poly = poly @ r.T + [x, y]
     c = TCP + np.array(cam_off)
-    top = TCP[2] - HANG + 0.002
+    top = TCP[2] - hang + 0.002
     vv, uu = np.mgrid[0:H, 0:W]
     dx, dy = (
         (uu - K[0, 2]) / K[0, 0],
@@ -146,3 +146,18 @@ def test_bad_inputs(script, piece):
         )["route"]
         == "not_seen"
     )
+
+
+def test_a_piece_held_with_its_top_above_the_tool_centre_needs_the_slab_stated(script, piece):
+    """A fingertip TCP holding a thin part (a 3.2 mm LEGO tile in a parallel gripper) has the part's top above the
+    tool centre: the default slab (3-22 mm under it) sees nothing there; a stated slab finds it."""
+    poly, mask = piece
+    hang = 0.0  # the piece's bottom at the tool centre, its top 2 mm above it
+    cam = _frame(poly, 0.501, 0.199, 4.0, hang=hang)
+    prior = {"x": 0.503, "y": 0.197, "yaw_deg": 9.0}
+    assert script.run(_ctx(), mask, MPP, prior, 0.01, camera=cam)["route"] == "not_seen"
+    out = script.run(_ctx(), mask, MPP, prior, 0.01, camera=cam, slab_m=[-0.006, 0.022])
+    assert out["route"] == "measured", out["detail"]
+    assert abs(out["world_pose"]["yaw_deg"] - 4.0) < 2.0
+    assert out["tcp_piece"]["z"] == pytest.approx(hang, abs=0.0006)
+    assert script.run(_ctx(), mask, MPP, prior, 0.01, camera=cam, slab_m=[0.01, 0.0])["route"] == "not_seen"

@@ -123,6 +123,10 @@ def run(
     search_xy_m: float = SEARCH_XY_M,
     search_yaw_deg: float = SEARCH_YAW_DEG,
     arm_id: int = 0,
+    slab_m: Any = None,
+    blade_half_width_m: float | None = None,
+    blade_thickness_m: float | None = None,
+    close_axis: str = "y",
 ) -> Output:
     """Where the held piece is relative to the tool centre.
 
@@ -132,7 +136,19 @@ def run(
     target and the yaw measured before the pick). ``grip_width_m`` is the jaws' grip width. The wrist frame
     is ``camera`` or a fresh observation's wrist camera. Returns ``tcp_piece`` {x, y, z, yaw_deg}: the body
     centre's position (z: the piece's bottom) and the frame's yaw in the tool frame, ``world_pose`` and
-    ``sigma`` (x, y in m, yaw in degrees)."""
+    ``sigma`` (x, y in m, yaw in degrees).
+
+    ``slab_m`` ([near, far], m under the tool centre; default SLAB_M) is where the piece's top is searched: a
+    gripper that holds a thin part with its top above the tool centre (a fingertip TCP) passes a negative near
+    bound. ``blade_half_width_m`` / ``blade_thickness_m`` (default the station model's) are the blade tips'
+    footprint for another hand, and ``close_axis`` ("y" default, or "x") the tool axis its jaws close along."""
+    slab = (float(slab_m[0]), float(slab_m[1])) if slab_m is not None else SLAB_M
+    blade_hw = BLADE_HALF_WIDTH_M if blade_half_width_m is None else float(blade_half_width_m)
+    blade_t = BLADE_THICKNESS_M if blade_thickness_m is None else float(blade_thickness_m)
+    if close_axis not in ("x", "y"):
+        return {"route": "not_seen", "detail": f"close_axis {close_axis!r} is neither 'x' nor 'y'"}
+    if not slab[0] < slab[1]:
+        return {"route": "not_seen", "detail": f"slab_m {slab} is empty (near must be under far)"}
     kw = {"arm_id": arm_id} if arm_id else {}
     try:
         tool = _pose(ctx.tool("robot.get_ee_pose", **kw))
@@ -160,22 +176,23 @@ def run(
     # Tool frame: closing axis is the tool's y (linear_4310), the jaw width along its x.
     pt = (pw - tt) @ rt
     depth_below = tt[2] - pw[:, 2]
-    blade = (np.abs(pt[:, 0]) <= BLADE_HALF_WIDTH_M) & (
-        np.abs(np.abs(pt[:, 1]) - (0.5 * grip_width_m + 0.5 * BLADE_THICKNESS_M))
-        <= 0.5 * BLADE_THICKNESS_M + 0.001
+    along, across = (pt[:, 1], pt[:, 0]) if close_axis == "x" else (pt[:, 0], pt[:, 1])
+    blade = (np.abs(along) <= blade_hw) & (
+        np.abs(np.abs(across) - (0.5 * grip_width_m + 0.5 * blade_t))
+        <= 0.5 * blade_t + 0.001
     )
-    slab = (depth_below > SLAB_M[0]) & (depth_below < SLAB_M[1]) & ~blade
-    if slab.sum() < MIN_POINTS:
+    in_slab = (depth_below > slab[0]) & (depth_below < slab[1]) & ~blade
+    if in_slab.sum() < MIN_POINTS:
         return {
             "route": "not_seen",
-            "n_piece_points": int(slab.sum()),
+            "n_piece_points": int(in_slab.sum()),
             "detail": "too few points under the jaws",
         }
     hist, edges = np.histogram(
-        pw[slab, 2], bins=np.arange(tt[2] - SLAB_M[1], tt[2] - SLAB_M[0] + 0.0005, 0.0005)
+        pw[in_slab, 2], bins=np.arange(tt[2] - slab[1], tt[2] - slab[0] + 0.0005, 0.0005)
     )
     z_top = float(edges[int(np.argmax(hist))] + 0.00025)
-    piece = (np.abs(pw[:, 2] - z_top) <= TOP_TOL_M) & ~blade & (depth_below > SLAB_M[0])
+    piece = (np.abs(pw[:, 2] - z_top) <= TOP_TOL_M) & ~blade & (depth_below > slab[0])
     free = pw[:, 2] < z_top - FREE_BELOW_M
     if piece.sum() < MIN_POINTS:
         return {
