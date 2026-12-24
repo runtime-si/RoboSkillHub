@@ -16,6 +16,16 @@ def test_stems_agree_across_inflections():
     assert tokens("grasping grasped grasp") == ["grasp"] * 3
 
 
+def test_stems_agree_when_the_consonant_doubles():
+    assert tokens("slipped slipping slips slip") == ["slip"] * 4
+    assert tokens("dropped drops drop") == ["drop"] * 3
+    assert tokens("gripped grips grip") == ["grip"] * 3
+    # Words that end doubled as they are keep both letters.
+    assert tokens("missed misses miss") == ["miss"] * 3
+    assert tokens("rolled rolling rolls roll") == ["roll"] * 4
+    assert tokens("added adds add") == ["add"] * 3
+
+
 @pytest.mark.parametrize(
     ("query", "family"),
     [

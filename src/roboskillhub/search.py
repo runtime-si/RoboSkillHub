@@ -173,10 +173,20 @@ def infer_families(query: str) -> list[str]:
 
 
 def _stem(word: str) -> str:
-    """placing, placed, places, place -> plac. Crude, but the same on both sides."""
+    """placing, placed, places, place -> plac. Crude, but the same on both sides.
+
+    A consonant doubled before ``-ing`` or ``-ed`` is undone, so that slipped and slipping
+    meet slips and slip: a failure is told in the past tense, a skill in the present.
+    A word in ``-ss`` keeps both, so that miss meets missed and misses.
+    """
     for suffix in ("ing", "ed", "es", "s"):
         if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            if suffix == "s" and word.endswith("ss"):
+                break
             word = word[: -len(suffix)]
+            doubled = len(word) >= 4 and word[-1] == word[-2] and word[-1] not in "aeioulsz"
+            if suffix in ("ing", "ed") and doubled:
+                word = word[:-1]
             break
     return word[:-1] if word.endswith("e") and len(word) > 3 else word
 
