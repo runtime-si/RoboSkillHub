@@ -44,6 +44,41 @@ def test_push_result_is_written_into_the_policy_template(tmp_path):
     assert f"sha256: {'b' * 64}" in text and "OWNER/REPO" not in text
 
 
+@pytest.mark.parametrize("blank", ["", "  ", "\t"])
+def test_empty_values_do_not_swallow_the_next_yaml_line(tmp_path, blank):
+    """``sha256:`` and ``weights_uri:`` with no value must not eat the line below."""
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text(
+        "weights:\n"
+        f"  uri:{blank}\n"
+        f"  sha256:{blank}\n"
+        "  license: apache-2.0\n"
+        "serving:\n"
+        f"  weights_uri:{blank}\n"
+        "  protocol: websocket\n"
+    )
+    pushed = weights.Pushed(weights.HfRef("me/ckpt", SHA), "b" * 64, {})
+    assert weights.write_into_skill_md(skill_md, pushed)
+    lines = skill_md.read_text().splitlines()
+    assert f"  sha256: {'b' * 64}" in lines
+    assert f"  weights_uri: hf://me/ckpt@{SHA}" in lines
+    assert "  license: apache-2.0" in lines
+    assert "  protocol: websocket" in lines
+    # A bare ``uri:`` has no hf:// value to replace, so it stays as it was.
+    assert f"  uri:{blank}" in lines
+
+
+def test_hub_uri_value_on_the_next_line_is_not_rewritten(tmp_path):
+    skill_md = tmp_path / "SKILL.md"
+    skill_md.write_text("weights:\n  uri:\n  hf://old/x@main\n  sha256: TBD\nweights_uri: x\n")
+    pushed = weights.Pushed(weights.HfRef("me/ckpt", SHA), "b" * 64, {})
+    assert weights.write_into_skill_md(skill_md, pushed)
+    assert skill_md.read_text() == (
+        "weights:\n  uri:\n  hf://old/x@main\n"
+        f"  sha256: {'b' * 64}\nweights_uri: hf://me/ckpt@{SHA}\n"
+    )
+
+
 def test_server_template_digest_matches_roboskillhub(tmp_path, monkeypatch):
     """The policy server re-derives the digest in its own venv; it must agree."""
     import importlib.util

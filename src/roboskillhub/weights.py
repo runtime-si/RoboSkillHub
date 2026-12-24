@@ -141,13 +141,17 @@ def write_into_skill_md(skill_md: Path, pushed: Pushed) -> bool:
     snippet instead of rewriting YAML it did not lay out.
     """
     text = skill_md.read_text(encoding="utf-8")
+    # [ \t]*, not \s*: after the colon, \s* would run over the newline and let an
+    # empty value swallow the next YAML line.
     new, n_uri = re.subn(
-        r"(?m)^(\s*weights_uri:\s*).*$", lambda m: m.group(1) + pushed.ref.uri, text
+        r"(?m)^([ \t]*weights_uri:)[ \t]*.*$", lambda m: f"{m.group(1)} {pushed.ref.uri}", text
     )
     new, n_uri_hub = re.subn(
-        r"(?m)^(\s*uri:\s*)hf://.*$", lambda m: m.group(1) + pushed.ref.uri, new
+        r"(?m)^([ \t]*uri:)[ \t]*hf://.*$", lambda m: f"{m.group(1)} {pushed.ref.uri}", new
     )
-    new, n_sha = re.subn(r"(?m)^(\s*sha256:\s*).*$", lambda m: m.group(1) + pushed.sha256, new)
+    new, n_sha = re.subn(
+        r"(?m)^([ \t]*sha256:)[ \t]*.*$", lambda m: f"{m.group(1)} {pushed.sha256}", new
+    )
     if not (n_uri or n_uri_hub) or not n_sha:
         return False
     skill_md.write_text(new, encoding="utf-8")
