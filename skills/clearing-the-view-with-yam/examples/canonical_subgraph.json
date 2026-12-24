@@ -1,0 +1,15 @@
+{
+  "skill": "clearing-the-view-with-yam",
+  "inputs": {"clear_z": "float"},
+  "outputs": {"pose": {"$ref": "clear.pose"}, "moved_m": {"$ref": "clear.moved_m"}},
+  "nodes": {
+    "clear": {
+      "type": "script",
+      "script": "scripts/yam_clear_view.py",
+      "inputs": {"clear_z": {"$ref": "in.clear_z"}}
+    }
+  },
+  "edges": [["START", "clear"], ["clear", "END"]],
+  "exit": {"router_field": "route", "success_values": ["cleared", "already_clear"]},
+  "on_error": "rejected"
+}

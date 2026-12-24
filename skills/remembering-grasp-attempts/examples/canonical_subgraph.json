@@ -1,0 +1,28 @@
+{
+  "skill": "remembering-grasp-attempts",
+  "inputs": {"attempts": "int"},
+  "outputs": {
+    "history_json": {"$ref": "note.history_json"},
+    "tried": {"$ref": "note.tried"},
+    "seen_at": {"$ref": "note.seen_at"},
+    "choose_exit": {"$ref": "note.choose_exit"},
+    "grasp_exit": {"$ref": "note.grasp_exit"},
+    "place_exit": {"$ref": "note.place_exit"},
+    "grasp_point": {"$ref": "note.grasp_point"},
+    "hand_point": {"$ref": "note.hand_point"},
+    "close_heading_deg": {"$ref": "note.close_heading_deg"},
+    "tilt_deg": {"$ref": "note.tilt_deg"},
+    "preshape": {"$ref": "note.preshape"},
+    "opening_m": {"$ref": "note.opening_m"},
+    "outcome": {"$ref": "note.outcome"}
+  },
+  "nodes": {
+    "note": {
+      "type": "script",
+      "script": "scripts/remember_attempts.py",
+      "inputs": {"attempts": {"$ref": "in.attempts"}}
+    }
+  },
+  "edges": [["START", "note"], ["note", "END"]],
+  "exit": {"router_field": "route", "success_values": ["again", "spent"]}
+}

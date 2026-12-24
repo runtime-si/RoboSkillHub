@@ -1,0 +1,35 @@
+{
+  "skill": "ranking-yam-grasps-from-points",
+  "inputs": {"points_json": "string", "target_obb": "OrientedBoundingBox", "hover_z": "float", "lift_z": "float"},
+  "outputs": {
+    "grasp_point": {"$ref": "rank.grasp_point"},
+    "close_heading_deg": {"$ref": "rank.close_heading_deg"},
+    "tilt_deg": {"$ref": "rank.tilt_deg"},
+    "preshape": {"$ref": "rank.preshape"},
+    "carry_tilt_deg": {"$ref": "rank.carry_tilt_deg"},
+    "cradle_deg": {"$ref": "rank.cradle_deg"},
+    "hover_pose": {"$ref": "rank.hover_pose"},
+    "centre_pose": {"$ref": "rank.centre_pose"},
+    "centre_opening": {"$ref": "rank.centre_opening"},
+    "lift_pose": {"$ref": "rank.lift_pose"},
+    "carry_pose": {"$ref": "rank.carry_pose"},
+    "release_pose": {"$ref": "rank.release_pose"},
+    "failed_leg": {"$ref": "rank.failed_leg"},
+    "candidates_json": {"$ref": "rank.candidates_json"},
+    "reason": {"$ref": "rank.reason"}
+  },
+  "nodes": {
+    "rank": {
+      "type": "script",
+      "script": "scripts/yam_rank.py",
+      "inputs": {
+        "points_json": {"$ref": "in.points_json"},
+        "target_obb": {"$ref": "in.target_obb"},
+        "hover_z": {"$ref": "in.hover_z"},
+        "lift_z": {"$ref": "in.lift_z"}
+      }
+    }
+  },
+  "edges": [["START", "rank"], ["rank", "END"]],
+  "exit": {"router_field": "route", "success_values": ["selected"]}
+}

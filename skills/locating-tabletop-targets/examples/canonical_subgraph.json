@@ -1,0 +1,26 @@
+{
+  "skill": "locating-tabletop-targets",
+  "inputs": {"appearance_json": "string"},
+  "outputs": {
+    "target_obb": {"$ref": "look.target_obb"},
+    "points_json": {"$ref": "look.points_json"},
+    "obstacles_json": {"$ref": "look.obstacles_json"},
+    "top_z": {"$ref": "look.top_z"},
+    "low_z": {"$ref": "look.low_z"},
+    "support_z": {"$ref": "look.support_z"},
+    "opening_center": {"$ref": "look.opening_center"},
+    "rim_z": {"$ref": "look.rim_z"},
+    "place": {"$ref": "look.place"},
+    "table_json": {"$ref": "look.table_json"},
+    "reason": {"$ref": "look.reason"}
+  },
+  "nodes": {
+    "look": {
+      "type": "script",
+      "script": "scripts/locate_target.py",
+      "inputs": {"appearance_json": {"$ref": "in.appearance_json"}}
+    }
+  },
+  "edges": [["START", "look"], ["look", "END"]],
+  "exit": {"router_field": "route", "success_values": ["located"]}
+}
