@@ -6,7 +6,7 @@ overview has one line per bundle, and each name leads to its section: the
 full description a planner reads, what goes in and comes out, what each exit
 means, and what it calls.
 
-38 tools, 198 skills, 4 policies, 2 recipes and 2 papers.
+38 tools, 211 skills, 4 policies, 4 recipes and 2 papers.
 
 Under robots, `any` means the bundle reads the robot through `describe_*`
 tools; *tuned on* names the robot its constants were measured on; **sim only**
@@ -77,6 +77,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`localizing-a-piece-in-a-reference-image`](#localizing-a-piece-in-a-reference-image) | perceive | Finds which grid cell of a jigsaw's box picture one piece belongs to, and how far the piece is turned, from a close-up… | any |
 | [`locating-a-container-from-the-wrist-camera`](#locating-a-container-from-the-wrist-camera) | perceive | Locates an open box, bin or tray of known size with the hand's own wrist depth camera before anything is placed into it. | any, *tuned on* yam_i2rt |
 | [`locating-a-hole-lattice-by-wide-search`](#locating-a-hole-lattice-by-wide-search) | perceive | Finds where a holder's lattice of round holes really is from one RGB-D frame (overhead or wrist), searching the… | any |
+| [`locating-tabletop-targets`](#locating-tabletop-targets) | perceive | Measure a named object or an open container on a table from the fixed RGB-D cameras alone, by its colours and size… | yam_captured |
 | [`measuring-a-held-piece-from-the-wrist-camera`](#measuring-a-held-piece-from-the-wrist-camera) | perceive | Measures where a flat held part (a jigsaw piece) sits in the gripper. | any |
 | [`measuring-a-held-tip-offset-by-contact-descent`](#measuring-a-held-tip-offset-by-contact-descent) | perceive | Finds how far the tip of a held part (a pen, a peg, a tool, a brick) sticks out past the tool centre, with no force… | any |
 | [`observing-object-poses`](#observing-object-poses) | perceive | Reads independently observed object positions, and orientations where the backend provides them, from the configured… | yam_i2rt |
@@ -116,6 +117,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`finding-the-longest-domino-chain`](#finding-the-longest-domino-chain) | plan | Finds the longest chain of matching dominoes a hand can lay from a start value. | any |
 | [`generating-jerk-limited-trajectories-to-a-release-state`](#generating-jerk-limited-trajectories-to-a-release-state) | plan | Plan a time-optimal, jerk-limited joint trajectory (Ruckig) from the arm's current joints to a target state. | any |
 | [`inserting-pauses-to-resolve-two-arm-conflicts`](#inserting-pauses-to-resolve-two-arm-conflicts) | plan | Makes two timed arm trajectories safe to run together without changing either path. | yam, 2 arms |
+| [`moving-several-objects-one-at-a-time`](#moving-several-objects-one-at-a-time) | plan | Keep the account of several tabletop objects that each go into or out of a container, hand them one at a time to a… | any |
 | [`ordering-pick-and-place-tasks-for-shortest-travel`](#ordering-pick-and-place-tasks-for-shortest-travel) | plan | Orders pick-and-place pairs for the least total travel time (start -&gt; pick_1 -&gt; place_1 -&gt; pick_2 -&gt; ...). | any |
 | [`parsing-ldraw-build-instructions`](#parsing-ldraw-build-instructions) | plan | Reads an LDraw .ldr / .mpd build file. | any |
 | [`placing-on-receptacle-top-surface`](#placing-on-receptacle-top-surface) | plan | Finds where to set a held object down on a receptacle's top surface (a box lid, a tray, a block, a shelf). | any |
@@ -127,13 +129,15 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`planning-held-object-motion`](#planning-held-object-motion) | plan | Plans the carry and engagement phases for an already-held rigid object. | any |
 | [`planning-time-optimal-dual-arm-motions-with-curobo`](#planning-time-optimal-dual-arm-motions-with-curobo) | plan | Plans both YAM arms at once as one 12-DoF cuRobo robot (inter-arm collision checked on the tools/yam-spheres model… | yam-bimanual |
 | [`pushing-to-a-target-region-with-residual-physics`](#pushing-to-a-target-region-with-residual-physics) | plan | Push a loose block lying on the table into a target region with a closed hand, one push at a time. | any |
+| [`ranking-yam-grasps-from-points`](#ranking-yam-grasps-from-points) | plan | Choose where, how low and at which heading a YAM arm should pinch a tabletop object from measured surface points… | yam_captured |
 | [`rebuilding-a-fallen-domino-segment`](#rebuilding-a-fallen-domino-segment) | plan | Plans the rebuild of a fallen segment in a domino line, one tile at a time. | any |
 | [`routing-parts-to-sort-bins-by-id-and-colour`](#routing-parts-to-sort-bins-by-id-and-colour) | plan | Sorts parts dropped one at a time on a staging pad into bins. | any |
 | [`scheduling-tasks-across-two-arms-for-minimum-makespan`](#scheduling-tasks-across-two-arms-for-minimum-makespan) | plan | Assigns a list of tasks to two arms and times them for the shortest total time (makespan). | any, 2 arms |
+| [`seating-an-upright-object-along-the-pads`](#seating-an-upright-object-along-the-pads) | plan | Move a pinch on a thin upright object (a marker, a peg, a bottle neck) along the finger so that the object sits on the… | yam_captured |
 | [`following-a-visual-plan`](#following-a-visual-plan) | propose | Follows a visual plan from robobrain.trace or molmo-motion.forecast (the shared visual-plan schema) the way those… | any |
 | [`grasping-concave-contour`](#grasping-concave-contour) | propose | Grasp an awkward rigid part by the waists in its own silhouette. | any |
 | [`limiting-in-hand-twist-by-grip-placement-and-force`](#limiting-in-hand-twist-by-grip-placement-and-force) | propose | Ranks candidate grips on a part by the grip force each needs so the part neither slides nor twists about the jaws'… | any |
-| [`proposing-short-axis-grasps`](#proposing-short-axis-grasps) | propose | Propose top-down grasps whose jaws close ACROSS an elongated object's short axis, derived from its oriented box. | any, **sim only** |
+| [`proposing-short-axis-grasps`](#proposing-short-axis-grasps) | propose | Propose top-down grasps whose jaws close ACROSS an elongated object's short axis, derived from its oriented box. | any |
 | [`proposing-side-grasps`](#proposing-side-grasps) | propose | Propose horizontal (side-entry) grasps swept around an object's oriented box — twelve azimuths ranked by jaw margin. | any, **sim only** |
 | [`requesting-a-typed-visual-plan`](#requesting-a-typed-visual-plan) | propose | Asks a ladder of planners (vlm.query in text, robobrain.trace or any tool returning the visual-plan schema) for a… | any |
 | [`choosing-next-piece-and-slot`](#choosing-next-piece-and-slot) | select | Chooses the next jigsaw placement (which loose piece, which grid cell, which turn) from the board as believed, the… | any |
@@ -142,6 +146,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`proposing-parallel-grasps-in-tight-clusters`](#proposing-parallel-grasps-in-tight-clusters) | select | Proposes top-down parallel-jaw grasps on small flat parts packed close together (jigsaw pieces, LEGO bricks, dominoes… | any |
 | [`sampling-labeled-points-in-mask`](#sampling-labeled-points-in-mask) | select | Picks the point on (or in) an object that a language instruction asks for. | any, *tuned on* yam-station-overhead-rgbd |
 | [`selecting-a-grip-clear-of-placed-neighbours`](#selecting-a-grip-clear-of-placed-neighbours) | select | Chooses where a two-finger gripper should hold a jigsaw piece, and along which direction it should close, so that at… | any |
+| [`selecting-a-yam-grasp`](#selecting-a-yam-grasp) | select | Select a reachable top-down grasp for a YAM pick and place. | yam_captured |
 | [`selecting-free-placement-spots`](#selecting-free-placement-spots) | select | Picks world-frame spots on a named surface where a held object can be set down. | any, *tuned on* yam-station-overhead-rgbd |
 | [`selecting-reachable-grasp`](#selecting-reachable-grasp) | select | Walk a ranked list of candidate grasp poses and take the first the arm can actually reach. | any, **sim only** |
 | [`selecting-safe-cable-grasp-segments`](#selecting-safe-cable-grasp-segments) | select | Ranks top-down grasp points along a cable's fitted centreline that keep the fingers off its ends (a larger margin at… | any, *tuned on* yam-station-overhead-rgbd |
@@ -166,6 +171,8 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`grasping-short-axis`](#grasping-short-axis) | execute | Deterministic short-axis-aligned grasp with CuRobo. | any, *tuned on* panda |
 | [`grasping-with-feedback`](#grasping-with-feedback) | execute | Approaches a supplied grasp pose, closes the gripper and checks available grasp evidence through a configured workcell… | yam_i2rt |
 | [`grasping-with-planner`](#grasping-with-planner) | execute | Top-down grasping via a fast axis-locked linear descend with a collision-aware cuRobo fallback. | any, *tuned on* panda |
+| [`grasping-with-wrist-depth`](#grasping-with-wrist-depth) | execute | Pick up a ball, apple or other round tabletop object with a captured YAM gripper. | yam_captured |
+| [`grasping-with-yam`](#grasping-with-yam) | execute | Pick up a tabletop object with a captured YAM arm, close the parallel jaws incrementally and measure jaw opening… | yam_captured |
 | [`handing-over-between-arms`](#handing-over-between-arms) | execute | Hands the object one arm holds to the other arm. | any, 2 arms |
 | [`holding-steady-while-other-arm-acts`](#holding-steady-while-other-arm-acts) | execute | One arm holds an object still. | any, 2 arms |
 | [`inserting-a-held-peg-top-down`](#inserting-a-held-peg-top-down) | execute | Inserts a peg that one arm holds top-down (tip below the fingers) into a perceived hole straight down. | any |
@@ -186,6 +193,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`placing-into-container-held-by-other-arm`](#placing-into-container-held-by-other-arm) | execute | Puts the object one arm holds into an open container the other arm holds. | any, 2 arms |
 | [`placing-into-container-obb`](#placing-into-container-obb) | execute | Puts the object the hand holds into an open bin, box or tray the camera sees. | any |
 | [`placing-with-contact-descent`](#placing-with-contact-descent) | execute | Places the object the hand holds by approaching a fixed height above its place point, coming straight down until the… | any |
+| [`placing-with-yam`](#placing-with-yam) | execute | Carry an object, lower it to a world TCP release point, open the YAM jaws and withdraw. | yam_captured |
 | [`plugging-a-cable-end`](#plugging-a-cable-end) | execute | Carries a cable's held free end into a terminal port after the last crossing. | any, 2 arms |
 | [`pouring-by-wrist-roll`](#pouring-by-wrist-roll) | execute | Pours from a held container into a target container by standing the hand above the target's box at a set height and… | any |
 | [`pressing-a-brick-onto-studs`](#pressing-a-brick-onto-studs) | execute | Presses a held LEGO or DUPLO brick onto the studs under it and checks by height that it seated. | any |
@@ -226,6 +234,7 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`detecting-disturbed-pieces-by-snapshot-diff`](#detecting-disturbed-pieces-by-snapshot-diff) | verify | Checks whether anything already placed was knocked since the last verified step. | any |
 | [`detecting-in-hand-slip-and-twist-from-the-wrist-camera`](#detecting-in-hand-slip-and-twist-from-the-wrist-camera) | verify | Watches the held part in the wrist camera, which rides rigid with the fingers, and says whether it slips, twists or… | any |
 | [`flagging-odd-one-out-parts-by-mutual-scoring`](#flagging-odd-one-out-parts-by-mutual-scoring) | verify | Finds the part that differs from its siblings in one frame. | any |
+| [`measuring-a-held-object-from-fixed-cameras`](#measuring-a-held-object-from-fixed-cameras) | verify | Measure where a lifted object sits in a YAM hand from the fixed overhead RGB-D cameras, as a vector in the hand's own… | yam_captured |
 | [`previewing-target-overlay`](#previewing-target-overlay) | verify | Checks a target gripper pose before the arm moves. | any |
 | [`profiling-a-skill-run-by-phase`](#profiling-a-skill-run-by-phase) | verify | Runs one hub skill with its ctx wrapped so every robot.* and tool call is timed (wall clock, and sim time when a sim… | any |
 | [`registering-assembled-board-to-reference`](#registering-assembled-board-to-reference) | verify | Aligns a top-down view of the part-built jigsaw (overhead frame, rectified view or wrist mosaic) to the box picture… | any |
@@ -241,14 +250,18 @@ means it reads simulator ground truth (`sim.*`) and never runs on a real robot.
 | [`verifying-insertion-by-probe-push`](#verifying-insertion-by-probe-push) | verify | Checks whether a held part is seated after an insertion by pushing it a few millimetres further along the insertion… | any |
 | [`verifying-piece-flushness-from-wrist-depth`](#verifying-piece-flushness-from-wrist-depth) | verify | Checks from one close wrist depth frame (D405 at 8-16 cm) whether a just-placed jigsaw piece lies flush. | any |
 | [`verifying-placement`](#verifying-placement) | verify | Confirms from one RGB-D view that a released object went through an aperture, accepting either that it vanished into… | any |
+| [`verifying-placement-from-rgbd`](#verifying-placement-from-rgbd) | verify | Decide from fresh camera measurements whether an object is inside (or clear of) a container, and otherwise say where… | yam_captured |
 | [`backtracking-a-wrong-placement`](#backtracking-a-wrong-placement) | recover | Decides what to undo after a jigsaw piece fails its check at a cell (it does not seat, a seam with a placed neighbour… | any |
 | [`centering-a-part-with-the-gripper`](#centering-a-part-with-the-gripper) | recover | Centres a loose part between the jaws without perceiving it. | any |
 | [`checkpointing-assembly-state-for-resume`](#checkpointing-assembly-state-for-resume) | recover | Saves and restores the state of a long assembly run (a 550-piece jigsaw, a LEGO build, a domino layout) so a run… | any |
+| [`clearing-the-view-with-yam`](#clearing-the-view-with-yam) | recover | Open the YAM jaws, rise and send the arm home so that the overhead cameras see the table again, then wait for what it… | yam_captured |
 | [`correcting-insertion-offset-from-port-opening`](#correcting-insertion-offset-from-port-opening) | recover | Re-centres a held part over a port before or after a failed insertion using cameras only. | any |
 | [`grounding-and-correcting-steps-with-embodied-r1`](#grounding-and-correcting-steps-with-embodied-r1) | recover | Checks one executed step on a camera frame with Embodied-R1.5 (tools/embodied-r1) and, when it failed, points at where… | any |
 | [`recovering-from-empty-grasp-by-gripper-load`](#recovering-from-empty-grasp-by-gripper-load) | recover | Grasp at a given pose and, when the jaws close on nothing (they ran to the closed stop, and with a load-reporting… | any |
+| [`remembering-grasp-attempts`](#remembering-grasp-attempts) | recover | Keep the history of a pick and place loop between visits (which grasp was tried, how it ended, where the object was)… | any |
 | [`replanning-with-an-execution-critic`](#replanning-with-an-execution-critic) | recover | CLEA's critic - before the graph executes its next action, a VLM reads the task, the subgoal, what was done so far and… | any |
 | [`returning-to-a-recorded-pose`](#returning-to-a-recorded-pose) | recover | Opens the gripper and drives the arm back to a joint configuration recorded earlier in the episode, then checks from a… | any |
+| [`searching-around-an-empty-grasp`](#searching-around-an-empty-grasp) | recover | After a grasp whose jaws shut on nothing while the object stayed where it was, give the hand offset to try next (lower… | any |
 | [`classifying-failure-type-vlm`](#classifying-failure-type-vlm) | judge | Classifies why a manipulation step failed from camera frames taken before, during (optional, a short video as frames)… | any |
 | [`cross-checking-a-placed-count-from-overhead`](#cross-checking-a-placed-count-from-overhead) | judge | Cross-checks a count of parts said to have been placed into an open container (the hand's own tally of releases, an… | any, *tuned on* yam_i2rt |
 | [`detecting-subtask-success`](#detecting-subtask-success) | judge | Checks whether a subtask is done from the latest frame of every camera at one moment. | any |
@@ -1026,6 +1039,21 @@ Finds where a holder's lattice of round holes really is from one RGB-D frame (ov
   - `at_search_edge`: The best pose lies on the window's border - the holder may be further than search_pitch pitches or search_yaw_deg away.
   - `not_found`: Fewer than min_matched holes match anywhere in the window (no holder face in view, or no frame).
 
+### locating-tabletop-targets
+
+perceive · robots: yam_captured · tasks: pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/locating-tabletop-targets/SKILL.md)
+
+Measure a named object or an open container on a table from the fixed RGB-D cameras alone, by its colours and size, with its box, surface points, neighbours, top and rim height. Use before a pick or a place when no pose is given, again after a failed grasp, and after a release to see where the object ended up.
+
+- **In**: `appearance_json` string
+- **Out**: `target_obb` OrientedBoundingBox, `points_json` string, `obstacles_json` string, `top_z` float, `low_z` float, `support_z` float, `opening_center` Vec3, `rim_z` float, `place` string, `below_rim` float, `table_json` string, `hidden_fraction` float, `score` float, `reason` string
+- **Calls**: connector `robot.get_observation`
+- **Scripts**: [`locate_target`](skills/locating-tabletop-targets/scripts/locate_target.py)
+- **Exits**:
+  - `located`: One segment fits the description, and the outputs measure it.
+  - `ambiguous`: A second segment elsewhere fits about as well. The outputs measure the better one and reason names both.
+  - `not_found`: No segment fits. reason gives the closest one and what it measures.
+
 ### measuring-a-held-piece-from-the-wrist-camera
 
 perceive · robots: any · tasks: jigsaw, pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/measuring-a-held-piece-from-the-wrist-camera/SKILL.md)
@@ -1624,6 +1652,22 @@ Makes two timed arm trajectories safe to run together without changing either pa
   - `pauses_inserted`: One trajectory was given holds (pauses lists after which waypoint, when, how long) and the pair now stays over margin at every check; the paths are unchanged, only the timing.
   - `unresolved`: Even max_pause (6 s) of holding on either arm leaves a conflict (the two arms' goals overlap, or one arm's resting pose is in the other's way); the last attempt's numbers are filled in.
 
+### moving-several-objects-one-at-a-time
+
+plan · robots: any · tasks: pick-place, sorting, bimanual · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/moving-several-objects-one-at-a-time/SKILL.md)
+
+Keep the account of several tabletop objects that each go into or out of a container, hand them one at a time to a pick-and-place loop, enter how each move ended, and look again at what was delivered earlier when something lands beside it. Use to clear a table of fruit into a bowl, sort objects into bins, or run one single-object recipe over a list of objects, with one arm or with each object given to an arm.
+
+- **In**: `items_json` string
+- **Out**: `item` string, `subject` string, `target_json` string, `container_json` string, `goal` string, `ledger_json` string, `report_json` string, `remaining` int, `left_exit` string, `left_position` Vec3, `left_reason` string, `right_exit` string, `right_position` Vec3, `right_reason` string, `look_exit` string, `look_place` string, `look_reason` string
+- **Scripts**: [`next_object`](skills/moving-several-objects-one-at-a-time/scripts/next_object.py)
+- **Exits**:
+  - `left`: The object named in item goes to the left arm's pick-and-place loop next.
+  - `right`: The same for the right arm.
+  - `look`: The object named in item was delivered earlier and is looked at once more.
+  - `all_placed`: Every object ended where its goal wants it.
+  - `some_left`: No object is pending any more and at least one is not in place.
+
 ### ordering-pick-and-place-tasks-for-shortest-travel
 
 plan · robots: any · tasks: pick-place, sorting, bimanual · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/ordering-pick-and-place-tasks-for-shortest-travel/SKILL.md)
@@ -1798,6 +1842,21 @@ Push a loose block lying on the table into a target region with a closed hand, o
   - `lost_object`: The locate tool did not see the object, or it jumped more than 25 cm or fell 5 cm between two looks.
   - `unreachable`: The hover or the descent behind the object was refused or ended more than 12 mm off; that push was not made.
 
+### ranking-yam-grasps-from-points
+
+plan · robots: yam_captured · tasks: pick-place, grasp · Apache-2.0 · v0.2.0 · [`SKILL.md`](skills/ranking-yam-grasps-from-points/SKILL.md)
+
+Choose where, how low and at which heading a YAM arm should pinch a tabletop object from measured surface points alone, ordered by what the finger's shape can hold and by what already failed in this run. Use after locating the object and its neighbours, before the pick, and again after an empty grasp or a slip.
+
+- **In**: `points_json` string, `target_obb` OrientedBoundingBox, `hover_z` float, `lift_z` float
+- **Out**: `grasp_point` Vec3, `close_heading_deg` float, `tilt_deg` float, `preshape` float, `carry_tilt_deg` float, `cradle_deg` float, `hover_pose` Se3Pose, `centre_pose` Se3Pose, `centre_opening` float, `lift_pose` Se3Pose, `carry_pose` Se3Pose, `release_pose` Se3Pose, `score` float, `width_m` float, `failed_leg` string, `candidates_json` string, `reason` string
+- **Calls**: connector `robot.check_motion_path`, `robot.grasp_frame`
+- **Scripts**: [`yam_rank`](skills/ranking-yam-grasps-from-points/scripts/yam_rank.py)
+- **Exits**:
+  - `selected`: The best grasp the arm reported a path for.
+  - `none_reachable`: No pinch fits the object, or the arm reported no path for those that do.
+  - `exhausted`: Every distinct pinch that fits already failed in this run.
+
 ### rebuilding-a-fallen-domino-segment
 
 plan · robots: any · tasks: domino · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/rebuilding-a-fallen-domino-segment/SKILL.md) · [upstream](https://github.com/Zhu-Chenyu/Franka-Domino-Project)
@@ -1846,6 +1905,20 @@ Assigns a list of tasks to two arms and times them for the shortest total time (
   - `infeasible`: A task no arm can do, a same-arm link no shared arm can do, cyclic precedence, or the MILP proved no schedule exists.
   - `timeout`: The MILP found no schedule within time_limit; the greedy schedule is returned.
 
+### seating-an-upright-object-along-the-pads
+
+plan · robots: yam_captured · tasks: pick-place, grasp · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/seating-an-upright-object-along-the-pads/SKILL.md)
+
+Move a pinch on a thin upright object (a marker, a peg, a bottle neck) along the finger so that the object sits on the middle of the pads and not at the fingertips, and report how far the hand may then stand off either way along its lean. Use when a grasp has been chosen and not yet made and the hand leans to reach, when the arm may stand a centimetre from where it reports, or when an upright object held by its end slips or is missed with the jaws shut on nothing.
+
+- **In**: `grasp_point` Vec3, `close_heading_deg` float, `top_z` float
+- **Out**: `grasp_point` Vec3, `seat_m` float, `toward_wrist_m` float, `toward_tips_m` float, `contact_m` float, `given_json` string, `reason` string
+- **Calls**: connector `robot.check_motion_path`, `robot.grasp_frame`
+- **Scripts**: [`seat_along_pads`](skills/seating-an-upright-object-along-the-pads/scripts/seat_along_pads.py)
+- **Exits**:
+  - `seated`: grasp_point is the tool point that puts the object on the middle of the pads, and the arm reported a path to it.
+  - `as_given`: grasp_point is the one that came in. A seat would not let the hand stand off further, the object is wider than a pad, or the arm reported no path.
+
 ### following-a-visual-plan
 
 propose · robots: any · tasks: pick-place, cable-routing, insertion · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/following-a-visual-plan/SKILL.md)
@@ -1893,13 +1966,12 @@ Ranks candidate grips on a part by the grip force each needs so the part neither
 
 ### proposing-short-axis-grasps
 
-propose · robots: any, **sim only** · tasks: pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/proposing-short-axis-grasps/SKILL.md) · [upstream](https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/skills/proposing-short-axis-grasps)
+propose · robots: any · tasks: pick-place · Apache-2.0 · v1.0.0 · [`SKILL.md`](skills/proposing-short-axis-grasps/SKILL.md) · [upstream](https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/skills/proposing-short-axis-grasps)
 
 Propose top-down grasps whose jaws close ACROSS an elongated object's short axis, derived from its oriented box. Use when the object is longer than it is wide, as the first grasp-proposal rung — a handle, a spanner, a screwdriver, a bar, a laid-down bottle — where closing along the length would put the fingers down the object and meet them on each other. Declines when the short axis is wider than the hand opens, which is the signal to try `proposing-side-grasps` rather than to re-tune this one.
 
 - **In**: `target_obb` OrientedBoundingBox
-- **Out**: -
-- **Calls**: connector `robot.describe_gripper`, `robot.grasp_frame`, `sim.get_object_obb`
+- **Out**: `positions_json` string, `close_heading_deg` float, `grip_width_m` float, `reason` string
 - **Scripts**: [`propose_short_axis`](skills/proposing-short-axis-grasps/scripts/propose_short_axis.py)
 - **Exits**:
   - `proposed`: A closing heading and one or more stations along the long axis.
@@ -2027,6 +2099,20 @@ Chooses where a two-finger gripper should hold a jigsaw piece, and along which d
   - `only_offset_place`: No grip is clear at the slot, but the piece can be set down offset_m away (up to 0.6 cell) clear of the neighbours with a clear grip there, then pushed into the slot (seating-a-piece-by-wiggle-search's offset-push); the grip is given at the offset pose.
   - `no_clear_grip`: No grip clears at the slot and no offset placement clears (typically three or four sides already placed), or no grip spans the piece within the gripper's opening, or the input could not be used; the least-bad grip is still returned for a release-above-and-press strategy.
   - `hand_geometry_unknown`: Neither `max_opening` / `hand` nor robot.describe_gripper (`width_fit.at_open_m`, else `span_m`) gives the widest jaw opening; `detail` names the missing field. Nothing was computed.
+
+### selecting-a-yam-grasp
+
+select · robots: yam_captured · tasks: pick-place, grasp · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/selecting-a-yam-grasp/SKILL.md)
+
+Select a reachable top-down grasp for a YAM pick and place. Use when choosing between proposed stations along a block, handle or fruit and the equivalent reversed closing direction with the arm's own path query.
+
+- **In**: `positions_json` string, `close_heading_deg` float, `hover_z` float, `lift_z` float
+- **Out**: `grasp_point` Vec3, `close_heading_deg` float, `reason` string
+- **Calls**: connector `robot.check_motion_path`, `robot.grasp_frame`
+- **Scripts**: [`yam_select`](skills/selecting-a-yam-grasp/scripts/yam_select.py)
+- **Exits**:
+  - `selected`: The arm reports a reachable approach, descent and lift for this candidate.
+  - `none_reachable`: No candidate was available or the arm found no reachable path.
 
 ### selecting-free-placement-spots
 
@@ -2406,6 +2492,40 @@ Top-down grasping via a fast axis-locked linear descend with a collision-aware c
   - `grasped`: Object held in the gripper after `close`.
   - `failed`: Any failure during the grasp attempt — the cartesian descend AND the collision-aware planner fallback both failed (a raise propagating to `on_error`). Coordinator routes to abort.
 
+### grasping-with-wrist-depth
+
+execute · robots: yam_captured · tasks: pick-place, grasp · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/grasping-with-wrist-depth/SKILL.md)
+
+Pick up a ball, apple or other round tabletop object with a captured YAM gripper. Correct an off-center grasp with wrist depth at hover and on descent, then close and test the lift. Use when the fingers push the object away, the target rolls, or the final approach misses. 腕相机纠偏，抓球、苹果或合爪时容易被挤飞的圆形物体。
+
+- **In**: `target_obb` OrientedBoundingBox, `grasp_point` Vec3, `close_heading_deg` float, `hover_z` float, `lift_z` float
+- **Out**: `pose` Se3Pose, `opening` float, `opening_m` float, `closed_opening` float, `lift_m` float, `command` float, `contact_opening` float, `hand_point` Vec3, `hang_m` float, `object_offset` Vec3, `wrist_views` int, `wrist_fits` int, `wrist_shift` Vec3
+- **Calls**: connector `robot.check_motion_path`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.look`, `robot.set_gripper`, `robot.set_motion_scale`, `robot.wait_steps`
+- **Scripts**: [`yam_wrist_grasp`](skills/grasping-with-wrist-depth/scripts/yam_wrist_grasp.py)
+- **Exits**:
+  - `possible_hold`: The measured jaws retained a residual opening through lift. Verify the object visually.
+  - `empty`: The jaws closed on empty space.
+  - `slipped`: The residual opening narrowed or vanished during lift.
+  - `unverified`: The lift or opening readings were inconclusive.
+  - `rejected`: The connector reported an unsuccessful command.
+
+### grasping-with-yam
+
+execute · robots: yam_captured · tasks: pick-place, grasp · Apache-2.0 · v0.2.0 · [`SKILL.md`](skills/grasping-with-yam/SKILL.md)
+
+Pick up a tabletop object with a captured YAM arm, close the parallel jaws incrementally and measure jaw opening through a test lift. Use for pick and place once the grasp point and closing direction are known, before carrying a fruit or a block to a bowl or bin.
+
+- **In**: `grasp_point` Vec3, `close_heading_deg` float, `hover_z` float, `lift_z` float
+- **Out**: `pose` Se3Pose, `opening` float, `opening_m` float, `closed_opening` float, `lift_m` float, `command` float, `contact_opening` float, `hand_point` Vec3, `hang_m` float, `object_offset` Vec3
+- **Calls**: connector `robot.check_motion_path`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.set_gripper`, `robot.set_motion_scale`, `robot.wait_steps`
+- **Scripts**: [`yam_grasp`](skills/grasping-with-yam/scripts/yam_grasp.py)
+- **Exits**:
+  - `possible_hold`: The TCP rose with a residual jaw opening that persisted through the lift. Visual confirmation can tell whether the intended object came along.
+  - `empty`: The jaws settled closed during the grasp.
+  - `slipped`: The jaws narrowed during lift or lost their residual opening.
+  - `unverified`: Jaw feedback was unavailable, inconclusive, or the TCP did not rise.
+  - `rejected`: The connector reported an unsuccessful command.
+
 ### handing-over-between-arms
 
 execute · robots: any, 2 arms · tasks: pick-place, bimanual · MIT · v0.1.0 · [`SKILL.md`](skills/handing-over-between-arms/SKILL.md) · [upstream](https://github.com/robotwin-Platform/RoboTwin/blob/main/envs/handover_block.py)
@@ -2746,6 +2866,23 @@ Places the object the hand holds by approaching a fixed height above its place p
   - `contact_too_early`: The descent stopped more than contact_tolerance (12 mm) above the expected contact; the hand did not release and lifted the object back to the approach height.
   - `no_contact`: The descent reached its bottom without stopping (no support there, or the object slid up the jaws); the hand did not release and lifted back.
   - `blocked`: The expected contact is out of reach (IK preview), the approach or a descent move was refused, or the retreat after the release failed (`released` says which side of the release); `detail` says which.
+
+### placing-with-yam
+
+execute · robots: yam_captured · tasks: pick-place · Apache-2.0 · v0.3.0 · [`SKILL.md`](skills/placing-with-yam/SKILL.md)
+
+Carry an object, lower it to a world TCP release point, open the YAM jaws and withdraw. Use after a pick when the arm holds an object and the release point and transfer height are known, for example to place an apple or banana in a bowl.
+
+- **In**: `release_point` Vec3, `travel_z` float
+- **Out**: `pose` Se3Pose, `release_pose` Se3Pose, `opening_before` float, `opening_after` float, `lost_at` string, `note` string
+- **Calls**: connector `robot.check_motion_path`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_to_pose`, `robot.grasp_frame`, `robot.set_gripper`, `robot.set_motion_scale`
+- **Scripts**: [`yam_place`](skills/placing-with-yam/scripts/yam_place.py)
+- **Exits**:
+  - `released`: The measured opening increased from a nonzero gap and the arm completed withdrawal. The object's location remains unverified.
+  - `slipped`: The contact residual from the pick had disappeared after the lift, the carry or the descent. `lost_at` names the leg.
+  - `not_released`: The jaw readings showed no increase after the open command.
+  - `unverified`: A measured jaw reading was unavailable or the hand was already fully open or fully closed before release.
+  - `rejected`: A command reported failure. The note identifies the affected step.
 
 ### plugging-a-cable-end
 
@@ -3409,6 +3546,22 @@ Finds the part that differs from its siblings in one frame - a fallen or turned 
   - `all_consistent`: Every part passed every test; detail gives the highest z.
   - `too_few_parts`: Under min_parts (4) parts were given or segmented, or no RGB frame.
 
+### measuring-a-held-object-from-fixed-cameras
+
+verify · robots: yam_captured · tasks: pick-place, stacking, nesting · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/measuring-a-held-object-from-fixed-cameras/SKILL.md)
+
+Measure where a lifted object sits in a YAM hand from the fixed overhead RGB-D cameras, as a vector in the hand's own frame, by matching the ends that stick out beside the fingers with the object's surface as it was seen before the pick. Use when an object has been picked and lifted and should land where it is aimed, for example a fruit in the middle of a bowl, a cup into a cup or a block on a block, and it may have slid in the hand.
+
+- **In**: `appearance_json` string, `points_json` string, `hand_point` Vec3, `close_heading_deg` float
+- **Out**: `held_offset` Vec3, `object_offset` Vec3, `source` string, `shift_m` float, `along_pads_m` float, `height_m` float, `turned_deg` float, `sides` string, `seen_points` int, `centre` Vec3, `carried_centre` Vec3, `seen_offset` Vec3, `reason` string
+- **Calls**: connector `robot.get_ee_pose`, `robot.get_gripper`, `robot.get_observation`, `robot.grasp_frame`, `robot.wait_steps`
+- **Scripts**: [`measure_held`](skills/measuring-a-held-object-from-fixed-cameras/scripts/measure_held.py)
+- **Exits**:
+  - `measured`: Both ends of the object were seen beside the fingers, and held_offset is the camera's.
+  - `partial`: One end was seen. held_offset is the camera's for that end, with the object's length taken from before the pick.
+  - `unseen`: Too little of the object was in view, or what was seen lay further off than gate_m. held_offset is empty and object_offset is the one given.
+  - `within_error`: The object was seen less than least_shift_m along the pads from where the pick left it, which the look cannot tell from no shift. held_offset is empty, object_offset is the one given, and seen_offset is what the look said.
+
 ### previewing-target-overlay
 
 verify · robots: any · tasks: pick-place, cable-routing, insertion · MIT · v0.1.0 · [`SKILL.md`](skills/previewing-target-overlay/SKILL.md) · [upstream](https://github.com/penn-pal-lab/maestro/blob/e60d326233a238ddc496bf7a08acb7a278e9e66d/maestro/api.py)
@@ -3662,6 +3815,23 @@ Confirms from one RGB-D view that a released object went through an aperture, ac
   - `verified`: The object is no longer visible, or its visible centre is below the rim within the aperture footprint.
   - `not_placed`: The object is still visible above the rim or outside the aperture footprint, or too little depth was valid to confirm.
 
+### verifying-placement-from-rgbd
+
+verify · robots: yam_captured · tasks: pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/verifying-placement-from-rgbd/SKILL.md)
+
+Decide from fresh camera measurements whether an object is inside (or clear of) a container, and otherwise say where it is now and at which heights to pick and place it again. Use after a release, and at the top of a pick and place loop, with the outputs of locating-tabletop-targets for the object and for the container.
+
+- **In**: `target_obb` OrientedBoundingBox, `points_json` string, `top_z` float, `support_z` float, `container_obb` OrientedBoundingBox, `opening_center` Vec3, `rim_z` float
+- **Out**: `object_position` Vec3, `offset_m` float, `inside_share` float, `hover_z` float, `lift_z` float, `travel_z` float, `bottom_z` float, `release_point` Vec3, `rest_z` float, `carry_point` Vec3, `neighbours_json` string, `put` bool, `looks_json` string, `reason` string
+- **Calls**: connector `robot.get_ee_pose`, `robot.grasp_frame`, `robot.wait_steps`
+- **Scripts**: [`verify_placement_rgbd`](skills/verifying-placement-from-rgbd/scripts/verify_placement_rgbd.py)
+- **Exits**:
+  - `placed`: At rest, the object lies in the container with its middle below the rim, or is clear of it when the goal is outside.
+  - `moving`: It lies there or still higher on the rim or the contents, and no earlier look saw it at the same spot.
+  - `fell_in_place`: It rests there, but the last attempt lost it on the way and did not release it.
+  - `not_placed`: The object was seen elsewhere. The outputs say where it is and how to go again.
+  - `unseen`: The object or the container had no usable measurement.
+
 ### backtracking-a-wrong-placement
 
 recover · robots: any · tasks: jigsaw · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/backtracking-a-wrong-placement/SKILL.md) · [upstream](https://github.com/scipy/scipy/blob/main/scipy/optimize/_lsap.py)
@@ -3710,6 +3880,22 @@ Saves and restores the state of a long assembly run (a 550-piece jigsaw, a LEGO 
   - `resumed_with_rechecks`: A valid checkpoint was loaded but some items must be re-verified first; `recheck` lists them, surest problems first, each with its reasons (lost, held_when_stopped, missing, misplaced, wrong_colour, moved with its shift, appearance_changed, in_progress_when_stopped, ledger_after_checkpoint, unseated, extra, unexpected_object, occluded, unverified_at_save, placed_after_reference, not_checked).
   - `no_checkpoint`: The directory has no checkpoint for the task, or none passes its hash and schema checks (`skipped` says why for each); start the task fresh.
   - `state_mismatch`: The fresh view does not register onto the reference snapshot, at least a quarter (and 3) of the checked items moved, vanished or are wrong, or the grid differs from expect_grid; re-perceive the board instead of trusting the checkpoint.
+
+### clearing-the-view-with-yam
+
+recover · robots: yam_captured · tasks: pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/clearing-the-view-with-yam/SKILL.md)
+
+Open the YAM jaws, rise and send the arm home so that the overhead cameras see the table again, then wait for what it left behind to settle. Use when a target or container is not found because the arm hangs over it, and between two attempts of a pick and place loop before looking again.
+
+- **In**: `clear_z` float
+- **Out**: `pose` Se3Pose, `moved_m` float, `still` int
+- **Calls**: connector `robot.check_motion_path`, `robot.get_ee_pose`, `robot.get_gripper`, `robot.go_home`, `robot.go_to_pose`, `robot.set_gripper`, `robot.wait_steps`
+- **Scripts**: [`yam_clear_view`](skills/clearing-the-view-with-yam/scripts/yam_clear_view.py)
+- **Exits**:
+  - `cleared`: The arm moved home, so the cameras can see something they could not see before.
+  - `waited`: The arm was home already, and time passed. Something that still moved may rest now.
+  - `already_clear`: The arm was home and has waited `patience` times. What the cameras miss is not hidden by this arm.
+  - `rejected`: The home command reported failure.
 
 ### correcting-insertion-offset-from-port-opening
 
@@ -3761,6 +3947,19 @@ Grasp at a given pose and, when the jaws close on nothing (they ran to the close
   - `gave_up`: Every close ran to the closed stop, max_total_retries + 1 of them; the jaws are left open.
   - `move_failed`: The connector refused a move of the approach or of a retry; detail says which.
 
+### remembering-grasp-attempts
+
+recover · robots: any · tasks: pick-place, grasp · Apache-2.0 · v0.2.0 · [`SKILL.md`](skills/remembering-grasp-attempts/SKILL.md)
+
+Keep the history of a pick and place loop between visits (which grasp was tried, how it ended, where the object was) and say whether another attempt is left. Use when a graph goes back to look and grasp again after an empty grasp, a slip or a misplaced object, and the next choice should depend on what already failed.
+
+- **In**: `attempts` int
+- **Out**: `history_json` string, `tried` int, `seen_at` Vec3, `choose_exit` string, `grasp_exit` string, `place_exit` string, `grasp_point` Vec3, `hand_point` Vec3, `close_heading_deg` float, `tilt_deg` float, `preshape` float, `opening_m` float, `closed_opening` float, `hand_offset` Vec3, `still` int, `was_put` bool, `looks_json` string, `outcome` string, `subject_was` string
+- **Scripts**: [`remember_attempts`](skills/remembering-grasp-attempts/scripts/remember_attempts.py)
+- **Exits**:
+  - `again`: Another attempt is left.
+  - `spent`: All attempts were used.
+
 ### replanning-with-an-execution-critic
 
 recover · robots: any · tasks: lego, pick-place · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/replanning-with-an-execution-critic/SKILL.md) · [upstream](https://github.com/sp4595/clea-closed-loop-embodied-agent/blob/eea73b60cf09/CLEA/templates/prompts/Critic.prompt)
@@ -3790,6 +3989,21 @@ Opens the gripper and drives the arm back to a joint configuration recorded earl
 - **Exits**:
   - `returned`: The arm stands at the recorded joints, every joint within max_error (default 0.08 rad) on a fresh observation, gripper open.
   - `not_returned`: The move was refused or failed, or a joint ended more than max_error off; `detail` says which.
+
+### searching-around-an-empty-grasp
+
+recover · robots: any · tasks: pick-place, grasp · Apache-2.0 · v0.1.0 · [`SKILL.md`](skills/searching-around-an-empty-grasp/SKILL.md)
+
+After a grasp whose jaws shut on nothing while the object stayed where it was, give the hand offset to try next (lower and to each side across the closing axis, in an order the graph chooses), and keep the offset that first touches the object. Use when a pick and place loop grasps again after an empty grasp and the arm may stand somewhere other than it reports, for example a hand that is higher than its encoders say or off to one side of where the camera puts it.
+
+- **In**: `history_json` string
+- **Out**: `hand_offset` Vec3, `search_json` string, `probe` int
+- **Scripts**: [`search_offset`](skills/searching-around-an-empty-grasp/scripts/search_offset.py)
+- **Exits**:
+  - `probe`: The last grasp shut on nothing and the object lies where it lay. hand_offset is the next one to try.
+  - `measured`: The last attempt touched or moved the object. The offset it used stays, and a search that was running ends on it.
+  - `unchanged`: There is nothing new to judge. No grasp was made since the last visit, or its record cannot say whether it touched the object.
+  - `exhausted`: Every probe was tried and none touched the object. hand_offset is the one from before the search.
 
 ### classifying-failure-type-vlm
 
@@ -4003,6 +4217,8 @@ Run the openpi π0.5 LIBERO checkpoint (pi05_libero) as a closed-loop VLA policy
 ## Recipes
 
 - [`pick-place-camera-only`](recipes/pick-place-camera-only/RECIPE.md): Put one named rigid object into a named container from the cameras alone. Uses [`grasping-short-axis`](#grasping-short-axis), [`grasping-with-planner`](#grasping-with-planner), [`perceiving-objects`](#perceiving-objects), [`transporting-objects`](#transporting-objects), [`verifying-grasps`](#verifying-grasps).
+- [`pick-place-with-visual-regrasp`](recipes/pick-place-with-visual-regrasp/RECIPE.md): Put a tabletop object into (or take it out of) an open container with one YAM arm from the overhead RGB-D cameras… Uses [`clearing-the-view-with-yam`](#clearing-the-view-with-yam), [`grasping-with-yam`](#grasping-with-yam), [`locating-tabletop-targets`](#locating-tabletop-targets), [`placing-with-yam`](#placing-with-yam), [`ranking-yam-grasps-from-points`](#ranking-yam-grasps-from-points), [`remembering-grasp-attempts`](#remembering-grasp-attempts), [`seating-an-upright-object-along-the-pads`](#seating-an-upright-object-along-the-pads), [`verifying-placement-from-rgbd`](#verifying-placement-from-rgbd).
+- [`pick-place-with-yam`](recipes/pick-place-with-yam/RECIPE.md): Pick up a tabletop object with a YAM arm and put it down at a specified point. Uses [`grasping-with-yam`](#grasping-with-yam), [`placing-with-yam`](#placing-with-yam), [`proposing-short-axis-grasps`](#proposing-short-axis-grasps), [`selecting-a-yam-grasp`](#selecting-a-yam-grasp).
 - [`running-two-arm-tasks-at-once`](recipes/running-two-arm-tasks-at-once/RECIPE.md): Let each arm of a two-arm YAM station do its own job at the same time. Uses [`checking-dual-arm-clearance`](#checking-dual-arm-clearance), [`picking-and-placing-two-objects`](#picking-and-placing-two-objects), [`running-two-skills-concurrently-on-two-arms`](#running-two-skills-concurrently-on-two-arms).
 
 ## Papers

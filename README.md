@@ -66,6 +66,45 @@ For `roboskillhub check` to run Graph-as-Policy's validator too, install its
 skill loader once:
 `uv pip install --no-deps "graph-as-policy @ git+https://github.com/graph-robots/graph-as-policy@09e45f8de27bc1a29629382ed7c2b9b4b384b3d6"`.
 
+## Pick and place on a captured YAM
+
+[Pick and place with YAM](recipes/pick-place-with-yam/RECIPE.md) uses the
+`yam_captured` connector. It derives grasp candidates from a world box,
+queries the selected arm for reachable wrist poses, measures jaw travel
+through a lift, then carries, opens and withdraws. It can bind to either
+arm. For a round object with a known grasp, start at the selector with the
+candidate point and jaw direction.
+
+```bash
+uv run --no-sync roboskillhub search "把方块放进碗里" --embodiment yam_captured --arms 1
+uv run --no-sync roboskillhub index --out index.json
+```
+
+The index maps each skill's `canonical_scripts` to paths inside its bundle
+and includes its connector requirements in `connector_tools`. A GaP or
+Python author can use the same entry points. A `released` result records
+the hand opening. The object's final position needs a separate observation.
+
+[Pick and place with visual regrasp](recipes/pick-place-with-visual-regrasp/RECIPE.md)
+closes the loop with the two fixed RGB-D cameras: it finds the target and the
+container, ranks pinches, grasps, places, looks again, and tries again when the
+object is not where it belongs. It ends with success only after its own check.
+
+Measured once in simulation on 20 layouts nobody had opened, at 15 N per finger:
+
+| case | done, of 100 |
+|---|---|
+| robot with its measured errors | 95 |
+| the same, hand about 8 mm aside | 97 |
+| the same, with station-like depth | 91 |
+| robot with its measured errors, other contact solver (elliptic) | 87 |
+| robot with its measured errors, 1 N per finger | 23 |
+
+The five tasks are an apple in two scenes, a banana, a pen and a ring, 20 layouts
+each. Not in the table: a banana into a bowl that needs a fingertip grip ended in the bowl
+in 60 of 60 and was accepted in 12, and a pen standing where one station had it,
+at the edge of the arm's reach, was done in 11 of 20. It has not run on a robot.
+
 ## From a photo to a running arm
 
 <p align="center">
