@@ -1,0 +1,23 @@
+{
+  "skill": "moving-several-objects-one-at-a-time",
+  "inputs": {"items_json": "string"},
+  "outputs": {
+    "item": {"$ref": "next.item"},
+    "subject": {"$ref": "next.subject"},
+    "target_json": {"$ref": "next.target_json"},
+    "container_json": {"$ref": "next.container_json"},
+    "goal": {"$ref": "next.goal"},
+    "ledger_json": {"$ref": "next.ledger_json"},
+    "report_json": {"$ref": "next.report_json"},
+    "remaining": {"$ref": "next.remaining"}
+  },
+  "nodes": {
+    "next": {
+      "type": "script",
+      "script": "scripts/next_object.py",
+      "inputs": {"items_json": {"$ref": "in.items_json"}}
+    }
+  },
+  "edges": [["START", "next"], ["next", "END"]],
+  "exit": {"router_field": "route", "success_values": ["left", "right", "look", "all_placed", "some_left"]}
+}

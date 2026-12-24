@@ -11,45 +11,27 @@ license: Apache-2.0
 compatibility: requires gap>=0.1
 metadata:
   category: grasping
-  tags: [grasping, propose, geometric, cpu, sim-only]
+  tags: [grasping, propose, geometric, cpu, pick, place]
   hub:
     stage: propose
     embodiments: [any]
     tasks: [pick-place]
-    version: 0.1.0
+    version: 1.0.0
     provenance:
       code: https://github.com/graph-robots/open-robot-skills/tree/752dfbd96968d4d08379f8111765efbf6457800b/skills/proposing-short-axis-grasps
       upstream_license: Apache-2.0
 gap:
-  requires: {connector: [sim.get_object_obb, robot.describe_gripper, robot.grasp_frame]}
-  allowed_tools:
-    - sim.get_object_obb
-    - robot.describe_gripper
-    - robot.grasp_frame
+  allowed_tools: []
+  produces_outputs:
+    positions_json: string
+    close_heading_deg: float
+    grip_width_m: float
+    reason: string
   exit_conditions:
     proposed: A closing heading and one or more stations along the long axis.
     declined: The short axis exceeds the jaw span. Route to another propose rung.
   required_inputs:
     target_obb: OrientedBoundingBox
-  hard_rules:
-    - >
-      Do NOT pass `sim.get_object_obb`'s `grasp_yaw` to
-      `robot.grasp_frame(close_heading_deg=…)`. `grasp_yaw` is the heading of
-      the object's LONG axis; `close_heading_deg` is the direction the jaws
-      close ALONG. They are ninety degrees apart and the mistake is silent —
-      it validates, plans, executes, and closes the fingers down the length of
-      the handle. Use this skill's `close_heading_deg` output, which is derived
-      square to the long axis.
-    - >
-      The heading is inert under `robot.go_to_pose`, which reaches a position
-      and an approach direction and leaves the wrist roll FREE. To make the
-      closing direction real, plan with
-      `motion.plan_linear(orientation="lock")` and run it through
-      `robot.execute_trajectory`.
-    - >
-      Offer the stations to a selector; do not take `positions.0` on faith.
-      The centre station is the best guess for a symmetric body and routinely
-      wrong for an asymmetric one. See `selecting-reachable-grasp`.
   canonical_scripts:
     - propose_short_axis: scripts/propose_short_axis.py
   streaming: false
@@ -58,7 +40,9 @@ gap:
 # proposing-short-axis-grasps
 
 One strategy for the **propose** stage of a pick: a top-down grasp across the
-narrow dimension of an elongated body.
+narrow dimension of an elongated body. The closing direction is perpendicular
+to the long axis. A simulator's `grasp_yaw` along that long axis would put
+the fingers in the wrong orientation.
 
 ## Why this is its own skill
 
@@ -86,7 +70,17 @@ episode.
   between two plates). A box has no opinion about concavity, and neither has
   this skill.
 
-## Recommended subgraph state flow
+## Captured YAM pick and place
+
+Supply an oriented box in world coordinates from the task or perception.
+`center` and `extent` are xyz dictionaries in metres, with **half** lengths
+in `extent`. `orientation` is a wxyz quaternion. No robot call is needed to
+compute these candidates. The `positions` list is also available as JSON for typed graph ports.
+Pass `positions_json` and `close_heading_deg` to
+`selecting-a-yam-grasp`, then the selected point and heading to
+`grasping-with-yam`. A measured jaw opening alone cannot identify the object.
+
+## Example with simulator or point-cloud tools
 
 ```text
 describe → get_obb → propose → frame → select → END

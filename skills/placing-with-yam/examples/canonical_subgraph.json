@@ -1,0 +1,23 @@
+{
+  "skill": "placing-with-yam",
+  "inputs": {"release_point": "Vec3", "travel_z": "float"},
+  "outputs": {
+    "pose": {"$ref": "place.pose"},
+    "release_pose": {"$ref": "place.release_pose"},
+    "opening_before": {"$ref": "place.opening_before"},
+    "opening_after": {"$ref": "place.opening_after"},
+    "note": {"$ref": "place.note"}
+  },
+  "nodes": {
+    "place": {
+      "type": "script",
+      "script": "scripts/yam_place.py",
+      "inputs": {
+        "release_point": {"$ref": "in.release_point"},
+        "travel_z": {"$ref": "in.travel_z"}
+      }
+    }
+  },
+  "edges": [["START", "place"], ["place", "END"]],
+  "exit": {"router_field": "route", "success_values": ["released"]}
+}

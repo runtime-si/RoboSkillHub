@@ -1,0 +1,26 @@
+{
+  "skill": "measuring-a-held-object-from-fixed-cameras",
+  "inputs": {"appearance_json": "string", "points_json": "string", "hand_point": "Vec3", "close_heading_deg": "float"},
+  "outputs": {
+    "held_offset": {"$ref": "measure.held_offset"},
+    "object_offset": {"$ref": "measure.object_offset"},
+    "source": {"$ref": "measure.source"},
+    "shift_m": {"$ref": "measure.shift_m"},
+    "sides": {"$ref": "measure.sides"},
+    "reason": {"$ref": "measure.reason"}
+  },
+  "nodes": {
+    "measure": {
+      "type": "script",
+      "script": "scripts/measure_held.py",
+      "inputs": {
+        "appearance_json": {"$ref": "in.appearance_json"},
+        "points_json": {"$ref": "in.points_json"},
+        "hand_point": {"$ref": "in.hand_point"},
+        "close_heading_deg": {"$ref": "in.close_heading_deg"}
+      }
+    }
+  },
+  "edges": [["START", "measure"], ["measure", "END"]],
+  "exit": {"router_field": "route", "success_values": ["measured", "partial", "within_error", "unseen"]}
+}

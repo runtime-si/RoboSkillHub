@@ -1,0 +1,39 @@
+{
+  "skill": "verifying-placement-from-rgbd",
+  "inputs": {
+    "target_obb": "OrientedBoundingBox",
+    "points_json": "string",
+    "top_z": "float",
+    "support_z": "float",
+    "container_obb": "OrientedBoundingBox",
+    "opening_center": "Vec3",
+    "rim_z": "float"
+  },
+  "outputs": {
+    "object_position": {"$ref": "check.object_position"},
+    "offset_m": {"$ref": "check.offset_m"},
+    "inside_share": {"$ref": "check.inside_share"},
+    "hover_z": {"$ref": "check.hover_z"},
+    "lift_z": {"$ref": "check.lift_z"},
+    "travel_z": {"$ref": "check.travel_z"},
+    "release_point": {"$ref": "check.release_point"},
+    "reason": {"$ref": "check.reason"}
+  },
+  "nodes": {
+    "check": {
+      "type": "script",
+      "script": "scripts/verify_placement_rgbd.py",
+      "inputs": {
+        "target_obb": {"$ref": "in.target_obb"},
+        "points_json": {"$ref": "in.points_json"},
+        "top_z": {"$ref": "in.top_z"},
+        "support_z": {"$ref": "in.support_z"},
+        "container_obb": {"$ref": "in.container_obb"},
+        "opening_center": {"$ref": "in.opening_center"},
+        "rim_z": {"$ref": "in.rim_z"}
+      }
+    }
+  },
+  "edges": [["START", "check"], ["check", "END"]],
+  "exit": {"router_field": "route", "success_values": ["placed", "not_placed", "unseen"]}
+}

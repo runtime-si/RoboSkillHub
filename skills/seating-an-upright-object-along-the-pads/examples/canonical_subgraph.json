@@ -1,0 +1,26 @@
+{
+  "skill": "seating-an-upright-object-along-the-pads",
+  "inputs": {"grasp_point": "Vec3", "close_heading_deg": "float", "tilt_deg": "float", "top_z": "float", "support_z": "float"},
+  "outputs": {
+    "grasp_point": {"$ref": "seat.grasp_point"},
+    "seat_m": {"$ref": "seat.seat_m"},
+    "toward_wrist_m": {"$ref": "seat.toward_wrist_m"},
+    "toward_tips_m": {"$ref": "seat.toward_tips_m"},
+    "contact_m": {"$ref": "seat.contact_m"}
+  },
+  "nodes": {
+    "seat": {
+      "type": "script",
+      "script": "scripts/seat_along_pads.py",
+      "inputs": {
+        "grasp_point": {"$ref": "in.grasp_point"},
+        "close_heading_deg": {"$ref": "in.close_heading_deg"},
+        "tilt_deg": {"$ref": "in.tilt_deg"},
+        "top_z": {"$ref": "in.top_z"},
+        "support_z": {"$ref": "in.support_z"}
+      }
+    }
+  },
+  "edges": [["START", "seat"], ["seat", "END"]],
+  "exit": {"router_field": "route", "success_values": ["seated", "as_given"]}
+}

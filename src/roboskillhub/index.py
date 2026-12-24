@@ -22,8 +22,12 @@ def bundle_record(bundle: Bundle, catalog: Catalog) -> dict[str, Any]:
     tool_bundles = sorted(
         {t.split(".", 1)[0] for t in bundle.allowed_tools if t.split(".", 1)[0] in catalog.bundles}
     )
+    required = bundle.requires.get("connector") or []
+    if isinstance(required, str):
+        required = [required]
     connector_tools = sorted(
-        t for t in bundle.allowed_tools if t.split(".", 1)[0] in CONNECTOR_PREFIXES
+        {t for t in bundle.allowed_tools if t.split(".", 1)[0] in CONNECTOR_PREFIXES}
+        | set(required)
     )
     commit = (
         head_commit(catalog.root)
@@ -56,6 +60,13 @@ def bundle_record(bundle: Bundle, catalog: Catalog) -> dict[str, Any]:
         "connector_tools": connector_tools,
         "content_sha256": bundle.content_sha256(),
     }
+    if bundle.kind == "skill":
+        record["canonical_scripts"] = {
+            name: path
+            for entry in bundle.gap.get("canonical_scripts") or []
+            if isinstance(entry, dict)
+            for name, path in entry.items()
+        }
     for key in ("version", "provenance", "io", "notes"):
         if hub.get(key):
             record[key] = hub[key]

@@ -1,0 +1,41 @@
+{
+  "skill": "grasping-with-wrist-depth",
+  "inputs": {
+    "target_obb": "OrientedBoundingBox",
+    "grasp_point": "Vec3",
+    "close_heading_deg": "float",
+    "hover_z": "float",
+    "lift_z": "float"
+  },
+  "outputs": {
+    "pose": {"$ref": "pick.pose"},
+    "opening": {"$ref": "pick.opening"},
+    "opening_m": {"$ref": "pick.opening_m"},
+    "closed_opening": {"$ref": "pick.closed_opening"},
+    "lift_m": {"$ref": "pick.lift_m"},
+    "command": {"$ref": "pick.command"},
+    "contact_opening": {"$ref": "pick.contact_opening"},
+    "hand_point": {"$ref": "pick.hand_point"},
+    "hang_m": {"$ref": "pick.hang_m"},
+    "object_offset": {"$ref": "pick.object_offset"},
+    "wrist_views": {"$ref": "pick.wrist_views"},
+    "wrist_fits": {"$ref": "pick.wrist_fits"},
+    "wrist_shift": {"$ref": "pick.wrist_shift"}
+  },
+  "nodes": {
+    "pick": {
+      "type": "script",
+      "script": "scripts/yam_wrist_grasp.py",
+      "inputs": {
+        "target_obb": {"$ref": "in.target_obb"},
+        "grasp_point": {"$ref": "in.grasp_point"},
+        "close_heading_deg": {"$ref": "in.close_heading_deg"},
+        "hover_z": {"$ref": "in.hover_z"},
+        "lift_z": {"$ref": "in.lift_z"}
+      }
+    }
+  },
+  "edges": [["START", "pick"], ["pick", "END"]],
+  "exit": {"router_field": "route", "success_values": ["possible_hold"]},
+  "on_error": "rejected"
+}

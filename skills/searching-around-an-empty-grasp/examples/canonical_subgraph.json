@@ -1,0 +1,22 @@
+{
+  "skill": "searching-around-an-empty-grasp",
+  "inputs": {"history_json": "string", "hand_offset": "Vec3", "object_position": "Vec3"},
+  "outputs": {
+    "hand_offset": {"$ref": "search.hand_offset"},
+    "search_json": {"$ref": "search.search_json"},
+    "probe": {"$ref": "search.probe"}
+  },
+  "nodes": {
+    "search": {
+      "type": "script",
+      "script": "scripts/search_offset.py",
+      "inputs": {
+        "history_json": {"$ref": "in.history_json"},
+        "hand_offset": {"$ref": "in.hand_offset"},
+        "object_position": {"$ref": "in.object_position"}
+      }
+    }
+  },
+  "edges": [["START", "search"], ["search", "END"]],
+  "exit": {"router_field": "route", "success_values": ["probe", "measured", "unchanged", "exhausted"]}
+}
