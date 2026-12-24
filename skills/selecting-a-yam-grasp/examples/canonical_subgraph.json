@@ -1,0 +1,23 @@
+{
+  "skill": "selecting-a-yam-grasp",
+  "inputs": {"positions_json": "string", "close_heading_deg": "float", "hover_z": "float", "lift_z": "float"},
+  "outputs": {
+    "grasp_point": {"$ref": "choose.grasp_point"},
+    "close_heading_deg": {"$ref": "choose.close_heading_deg"},
+    "reason": {"$ref": "choose.reason"}
+  },
+  "nodes": {
+    "choose": {
+      "type": "script",
+      "script": "scripts/yam_select.py",
+      "inputs": {
+        "positions_json": {"$ref": "in.positions_json"},
+        "close_heading_deg": {"$ref": "in.close_heading_deg"},
+        "hover_z": {"$ref": "in.hover_z"},
+        "lift_z": {"$ref": "in.lift_z"}
+      }
+    }
+  },
+  "edges": [["START", "choose"], ["choose", "END"]],
+  "exit": {"router_field": "route", "success_values": ["selected"]}
+}

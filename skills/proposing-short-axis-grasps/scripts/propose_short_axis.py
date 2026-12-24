@@ -23,11 +23,11 @@ distribution and this hand's span, and answering it here would be inventing a
 measurement rather than proposing a strategy.
 """
 
+import json
 import math
 from typing import Any, TypedDict
 
 from gap import NodeContext
-from gap_core.types import OrientedBoundingBox
 
 _STATION_FRACTIONS = (0.0, -0.25, 0.25, -0.45, 0.45)
 """Where along the long axis to offer stations, as a fraction of its half-extent.
@@ -45,6 +45,7 @@ class Output(TypedDict):
     close_heading_deg: float
     grip_width_m: float
     positions: list[dict[str, float]]
+    positions_json: str
     reason: str
 
 
@@ -60,7 +61,7 @@ def _axes(quat: dict[str, float]) -> list[tuple[float, float, float]]:
 
 def run(
     ctx: NodeContext,
-    target_obb: OrientedBoundingBox,
+    target_obb: dict[str, Any],
     gripper: dict[str, Any] | None = None,
     min_z: float | None = None,
 ) -> Output:
@@ -104,6 +105,7 @@ def run(
                 "close_heading_deg": 0.0,
                 "grip_width_m": grip_width,
                 "positions": [],
+                "positions_json": "[]",
                 "reason": (
                     f"the short axis measures {1e3 * grip_width:.0f} mm and this hand opens to "
                     f"{1e3 * float(widest):.0f} mm — no top-down grasp across it can close. "
@@ -128,5 +130,6 @@ def run(
         "close_heading_deg": heading,
         "grip_width_m": grip_width,
         "positions": positions,
+        "positions_json": json.dumps(positions),
         "reason": "",
     }

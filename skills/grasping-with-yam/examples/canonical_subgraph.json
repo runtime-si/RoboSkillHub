@@ -1,0 +1,28 @@
+{
+  "skill": "grasping-with-yam",
+  "inputs": {"grasp_point": "Vec3", "close_heading_deg": "float", "hover_z": "float", "lift_z": "float"},
+  "outputs": {
+    "pose": {"$ref": "pick.pose"},
+    "opening": {"$ref": "pick.opening"},
+    "opening_m": {"$ref": "pick.opening_m"},
+    "closed_opening": {"$ref": "pick.closed_opening"},
+    "lift_m": {"$ref": "pick.lift_m"},
+    "contact_opening": {"$ref": "pick.contact_opening"},
+    "command": {"$ref": "pick.command"}
+  },
+  "nodes": {
+    "pick": {
+      "type": "script",
+      "script": "scripts/yam_grasp.py",
+      "inputs": {
+        "grasp_point": {"$ref": "in.grasp_point"},
+        "close_heading_deg": {"$ref": "in.close_heading_deg"},
+        "hover_z": {"$ref": "in.hover_z"},
+        "lift_z": {"$ref": "in.lift_z"}
+      }
+    }
+  },
+  "edges": [["START", "pick"], ["pick", "END"]],
+  "exit": {"router_field": "route", "success_values": ["possible_hold"]},
+  "on_error": "rejected"
+}
